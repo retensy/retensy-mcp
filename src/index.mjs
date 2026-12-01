@@ -963,6 +963,16 @@ function calendarBody(a, base = {}) {
     if (s && !/^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])?$/.test(s)) throw new Error("slug — 3–60 символов: латиница/цифры/дефис, не начинается и не кончается дефисом.");
     b.slug = s || null;
   }
+  if (a.prepayment !== undefined) {
+    if (a.prepayment === null) b.prepayment = null;
+    else {
+      const p = a.prepayment;
+      if (typeof p !== "object" || Array.isArray(p) || typeof p.enabled !== "boolean") throw new Error("prepayment — {enabled: true|false, amount: число > 0} или null.");
+      const amount = Number(p.amount);
+      if (p.enabled && !(amount > 0 && amount <= 1000000)) throw new Error("prepayment.amount — сумма в рублях, больше 0 и не больше 1000000.");
+      b.prepayment = p.enabled ? { enabled: true, amount } : { enabled: false, amount: amount > 0 ? amount : 0 };
+    }
+  }
   if (a.enabled != null) {
     if (typeof a.enabled !== "boolean") throw new Error("enabled — true или false.");
     if (a.enabled && !(b.slug || base.slug)) throw new Error("enabled:true требует slug (задай его тем же вызовом или раньше).");
@@ -1244,6 +1254,7 @@ const BOOKING_CAL_EXTRA_PROPS = {
   notifyOwner: { type: "boolean", description: "Уведомлять владельца о новой брони (по умолчанию true)" },
   slug: { type: ["string", "null"], description: "Публичная ссылка /book/<slug>: 3–60 символов, латиница/цифры/дефис, глобально уникален; null — убрать" },
   enabled: { type: "boolean", description: "Включить публичную страницу записи (требует slug)" },
+  prepayment: { type: ["object", "null"], description: "Предоплата записи: {enabled, amount} (сумма в рублях > 0). Нужна подключённая ЮKassa, иначе 400. Клиент платит при записи, слот держится 20 минут; null или enabled:false — без предоплаты. Не берётся с записей от бота и владельца.", properties: { enabled: { type: "boolean" }, amount: { type: "number" } } },
 };
 
 // AudienceFilter (feature audience) и StaggerConfig (feature broadcast-dispatch) — общие JSON Schema куски
@@ -1466,6 +1477,13 @@ const TOOLS = [
   { name: "booking_calendar_create", description: "Создать календарь записи (POST /api/bots/booking/calendars): сетка слотов по рабочим часам в зоне календаря, в слоте — одна бронь. Без hours свободных слотов не будет. Доп. поля (буферы, горизонт, типы встреч, форма клиента, подтверждение владельцем, публичная ссылка /book/<slug>) — см. свойства ниже.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Название (до 100 символов)" }, zone: { type: "string", description: "Часовой пояс IANA, по умолчанию Europe/Moscow" }, slotMinutes: { type: "number", description: "Длительность слота, 5–1440 мин (по умолчанию 60)" }, hours: { type: "array", description: "Рабочие окна: day 1=пн…7=вс, from/to \"HH:mm\"; несколько окон в день — перерыв", items: { type: "object", properties: { day: { type: "number" }, from: { type: "string" }, to: { type: "string" } }, required: ["day", "from", "to"] } }, exceptions: { type: "array", description: "Исключения на даты: {date:\"ГГГГ-ММ-ДД\"} — выходной, с from/to — только это окно", items: { type: "object", properties: { date: { type: "string" }, from: { type: "string" }, to: { type: "string" } }, required: ["date"] } }, botId: { type: "string", description: "Необязательно: только для этого бота (иначе — все боты владельца)" }, ...BOOKING_CAL_EXTRA_PROPS }, required: ["name"] } },
   { name: "booking_calendar_update", description: "Изменить календарь (PUT /api/bots/booking/calendars/{calendarId}): переданные поля заменяют текущие (hours/exceptions/breaks/meetingTypes/intakeFields — целиком), остальные сохраняются. Существующие брони не трогаются.", inputSchema: { type: "object", properties: { calendarId: { type: "string" }, name: { type: "string", description: "Название (до 100 символов)" }, zone: { type: "string", description: "Часовой пояс IANA, по умолчанию Europe/Moscow" }, slotMinutes: { type: "number", description: "Длительность слота, 5–1440 мин (по умолчанию 60)" }, hours: { type: "array", description: "Рабочие окна: day 1=пн…7=вс, from/to \"HH:mm\"; несколько окон в день — перерыв", items: { type: "object", properties: { day: { type: "number" }, from: { type: "string" }, to: { type: "string" } }, required: ["day", "from", "to"] } }, exceptions: { type: "array", description: "Исключения на даты: {date:\"ГГГГ-ММ-ДД\"} — выходной, с from/to — только это окно", items: { type: "object", properties: { date: { type: "string" }, from: { type: "string" }, to: { type: "string" } }, required: ["date"] } }, botId: { type: "string", description: "Необязательно: только для этого бота (иначе — все боты владельца)" }, ...BOOKING_CAL_EXTRA_PROPS }, required: ["calendarId"] } },
   { name: "booking_calendar_delete", description: "УДАЛИТЬ календарь записи (DELETE /api/bots/booking/calendars/{calendarId}). Сценарии с его calendarId перестанут записывать. Только по явной просьбе, с confirm:true.", inputSchema: { type: "object", properties: { calendarId: { type: "string" }, confirm: { type: "boolean" } }, required: ["calendarId", "confirm"] } },
+  { name: "booking_calendar_site", description: "Создать сайт под календарь записи (POST /api/bots/booking/calendars/{calendarId}/site): сайт-конструктор с шаблоном booking-starter, слаг календаря уже прописан в блоке записи, и привязать его к календарю. Ответ {kind:\"booking\", id, siteId} или siteError (лимит тарифа; календарь при этом цел). Дальше site_edit и site_publish. В кабинете: /sites?tab=booking.", inputSchema: { type: "object", properties: { calendarId: { type: "string", description: "UUID календаря из booking_calendar_list" } }, required: ["calendarId"] } },
+  { name: "booking_calendar_site_link", description: "Привязать существующий сайт к календарю записи (PUT /api/bots/booking/calendars/{calendarId}/site {siteId}); прежний сайт календаря отвязывается. Ответ {siteId, kind, id}.", inputSchema: { type: "object", properties: { calendarId: { type: "string" }, siteId: { type: "string", description: "id сайта из site_list" } }, required: ["calendarId", "siteId"] } },
+  { name: "event_seating_get", description: "Схема зала события и занятость (GET /api/bots/tickets/events/{eventId}/seats): {mode: seated|general, zones, rows, sold, held}. Для события без мест mode=general и пустые массивы.", inputSchema: { type: "object", properties: { eventId: { type: "string" } }, required: ["eventId"] } },
+  { name: "event_seating_set", description: "Задать схему зала (PUT /api/bots/tickets/events/{eventId}/seating). seated: zones [{id: a-z0-9_ до 16, name, price, color #RRGGBB}] и rows [{label: 1-6 букв/цифр, seats: 1-200, zoneId, gap?: [номера мест-проходов]}], место = «<label>-<n>» (A-1). Лимиты: до 20 зон, 200 рядов, 5000 мест. mode:\"general\" — вход без мест. 409, если схема убирает проданное или удержанное место либо места включают после продажи обычных билетов. Для seated типы билетов не нужны: цена из зоны.", inputSchema: { type: "object", properties: { eventId: { type: "string" }, mode: { type: "string", enum: ["seated", "general"] }, zones: { type: "array", items: { type: "object" } }, rows: { type: "array", items: { type: "object" } } }, required: ["eventId", "mode"] } },
+  { name: "event_seats", description: "Доступность мест события (GET /api/bots/tickets/events/{eventId}/seats): sold — проданы, held — удержаны на оплату (холд 10 мин, заказ 20 мин). Остальные места схемы свободны.", inputSchema: { type: "object", properties: { eventId: { type: "string" } }, required: ["eventId"] } },
+  { name: "event_site", description: "Создать сайт под событие (POST /api/bots/tickets/events/{eventId}/site): шаблон event-starter, слаг события уже прописан в блоке билетов, сайт привязан к событию. Ответ {kind:\"event\", id, siteId} или siteError (лимит тарифа). Дальше site_edit и site_publish. В кабинете: /sites?tab=tickets (сканер входа — /sites?tab=scanner).", inputSchema: { type: "object", properties: { eventId: { type: "string" } }, required: ["eventId"] } },
+  { name: "event_site_link", description: "Привязать существующий сайт к событию (PUT /api/bots/tickets/events/{eventId}/site {siteId}); прежний сайт события отвязывается.", inputSchema: { type: "object", properties: { eventId: { type: "string" }, siteId: { type: "string" } }, required: ["eventId", "siteId"] } },
   { name: "booking_slots", description: "Свободные слоты календаря (GET /api/bots/booking/calendars/{calendarId}/slots): [{at — ISO-8601 с зоной, label — «пн 12.10 15:00»}]. from/to — даты ГГГГ-ММ-ДД в зоне календаря (по умолчанию сегодня … +6 дней), limit — 1–500 (по умолчанию 50). meetingTypeId — у календаря с типами встреч выбрать нужный (меняет шаг сетки); неизвестный id — как без него (slotMinutes). Read-only.", inputSchema: { type: "object", properties: { calendarId: { type: "string" }, from: { type: "string" }, to: { type: "string" }, limit: { type: "number" }, meetingTypeId: { type: "string", description: "id из meetingTypes календаря" } }, required: ["calendarId"] } },
   { name: "booking_list", description: "Брони календаря от даты from (ГГГГ-ММ-ДД, по умолчанию сегодня), включая отменённые, до 500 (GET /api/bots/booking/calendars/{calendarId}/bookings). pendingOnly:true — игнорирует from, только брони MANUAL-календаря, ждущие confirm/reject (без потолка 500). Read-only.", inputSchema: { type: "object", properties: { calendarId: { type: "string" }, from: { type: "string" }, pendingOnly: { type: "boolean" } }, required: ["calendarId"] } },
   { name: "booking_create", description: "Записать вручную на слот (POST /api/bots/booking/calendars/{calendarId}/bookings): slotAt — at из booking_slots (ISO-8601 с зоной). Слот занят → понятная ошибка «занят», слота нет в сетке → ошибка 400. email/comment/customAnswers — доп. поля формы клиента (intakeFields календаря — только подсказка для UI, не ограничивает, что можно передать здесь); meetingTypeId — у календаря с типами встреч. MANUAL confirmationMode — бронь создаётся с confirmed:false, слот уже занят; подтвердить/отклонить — booking_confirm/booking_reject.", inputSchema: { type: "object", properties: { calendarId: { type: "string" }, slotAt: { type: "string" }, name: { type: "string" }, phone: { type: "string" }, email: { type: "string" }, comment: { type: "string" }, customAnswers: { type: "object", additionalProperties: { type: "string" }, description: "Доп. поля формы: {key: значение}, ключи — intakeFields календаря" }, meetingTypeId: { type: "string" } }, required: ["calendarId", "slotAt"] } },
@@ -2145,6 +2163,21 @@ async function handleCall(params) {
       await api(`/api/bots/booking/calendars/${id}`, { method: "DELETE" });
       return okResult(`🗑️ Календарь ${id} удалён.`);
     }
+    case "booking_calendar_site":
+      return okResult(await api(`/api/bots/booking/calendars/${uuidArg(a.calendarId, "calendarId")}/site`, { method: "POST" }));
+    case "booking_calendar_site_link":
+      return okResult(await api(`/api/bots/booking/calendars/${uuidArg(a.calendarId, "calendarId")}/site`, { method: "PUT", body: { siteId: idArg(a.siteId, "siteId") } }));
+    case "event_seating_get":
+    case "event_seats":
+      return okResult(await api(`/api/bots/tickets/events/${idArg(a.eventId, "eventId")}/seats`));
+    case "event_seating_set": {
+      const { eventId, ...seating } = a;
+      return okResult(await api(`/api/bots/tickets/events/${idArg(eventId, "eventId")}/seating`, { method: "PUT", body: seating }));
+    }
+    case "event_site":
+      return okResult(await api(`/api/bots/tickets/events/${idArg(a.eventId, "eventId")}/site`, { method: "POST" }));
+    case "event_site_link":
+      return okResult(await api(`/api/bots/tickets/events/${idArg(a.eventId, "eventId")}/site`, { method: "PUT", body: { siteId: idArg(a.siteId, "siteId") } }));
     case "booking_slots": {
       const q = {};
       if (a.from) q.from = dateArg(a.from, "from");
