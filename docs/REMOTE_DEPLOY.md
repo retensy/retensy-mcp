@@ -33,6 +33,7 @@ location /mcp/         { proxy_pass http://mcp-remote:8787; include /etc/nginx/m
 #   proxy_http_version 1.1;
 #   proxy_set_header Host $host;
 #   proxy_set_header X-Forwarded-For $remote_addr;
+#   proxy_set_header X-Real-IP $remote_addr;   # обязателен: по нему лимит на IP
 #   proxy_buffering off;
 #   proxy_read_timeout 240s;
 #   client_max_body_size 1m;
