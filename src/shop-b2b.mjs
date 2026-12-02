@@ -159,7 +159,7 @@ export function maskSeller(d) {
 
 function fileResult(buf, { name, type }, savePath) {
   if (savePath) {
-    const p = path.resolve(String(savePath));
+    const p = resolveLocal(savePath);
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, buf);
     return { savedTo: p, sizeBytes: buf.length, ...(name ? { fileName: name } : {}) };
@@ -174,7 +174,9 @@ function fileResult(buf, { name, type }, savePath) {
  * api(path, opts) - JSON; apiFile(path) -> {buf, name, type}; apiUpload(path, {buf, fileName, type, fields}) -> JSON.
  * run(name, args) -> результат либо undefined, если инструмент не из этого набора.
  */
-export function createShopB2b({ api, apiFile, apiUpload }) {
+let resolveLocal = (p) => path.resolve(String(p));
+export function createShopB2b({ api, apiFile, apiUpload, localPath }) {
+  if (localPath) resolveLocal = localPath;
   return async function run(name, a) {
     if (!SHOP_B2B_NAMES.has(name)) return undefined;
     const order = () => `${C}/orders/${segment(a.orderId, "orderId")}`;
@@ -226,7 +228,7 @@ export function createShopB2b({ api, apiFile, apiUpload }) {
         needConfirm(a, "Загрузка документа в заказ");
         let buf, fileName = a.fileName;
         if (a.filePath) {
-          buf = fs.readFileSync(path.resolve(String(a.filePath)));
+          buf = fs.readFileSync(resolveLocal(a.filePath));
           fileName = fileName || path.basename(String(a.filePath));
         } else if (a.contentBase64) {
           buf = Buffer.from(String(a.contentBase64), "base64");

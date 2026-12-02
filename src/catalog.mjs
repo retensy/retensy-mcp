@@ -72,8 +72,9 @@ function isSafeBase(base) {
   } catch { return false; }
 }
 
-export function createCatalog({ base, headers, configDir, enabled = true, now = () => Date.now(), fetchImpl = fetch }) {
-  if (enabled && !isSafeBase(base)) {
+export function createCatalog({ base, headers, configDir, enabled = true, persist = true, trustedBase = false, now = () => Date.now(), fetchImpl = fetch }) {
+  // trustedBase: адрес бэкенда задан оператором (remote-режим, внутренняя сеть docker), а не пользователем.
+  if (enabled && !trustedBase && !isSafeBase(base)) {
     warnOnce("insecure-base", "каталог выключен: для не-localhost RETENSY_BASE_URL нужен https");
     enabled = false;
   }
@@ -84,7 +85,9 @@ export function createCatalog({ base, headers, configDir, enabled = true, now = 
     const tokenHash = crypto.createHash("sha256").update(secret).digest("hex").slice(0, 16);
     return path.join(configDir, `catalog-${hash(base)}-${tokenHash}.json`);
   };
-  let tools = enabled ? readCache(fileFor()) : [];
+  let tools = enabled && persist ? readCache(fileFor()) : [];
+  let lastStatus = 0; // HTTP-статус последней загрузки каталога (401 = токен отвергнут)
+  let scopes = null; // права токена, если сервер их отдаёт в каталоге (data.scopes)
   let fetchedAt = 0;
   let inflight = null;
   let signature = sig(tools);
@@ -97,13 +100,15 @@ export function createCatalog({ base, headers, configDir, enabled = true, now = 
       const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
       try {
         const res = await fetchImpl(`${base}/api/agent-tools/catalog`, { headers: headers(), signal: ctrl.signal });
+        lastStatus = res.status;
         if (!res.ok) return false;
         const data = await res.json();
         const next = Array.isArray(data?.tools) ? sanitize(data.tools) : null;
         if (!next) return false;
         fetchedAt = now();
         tools = next;
-        try {
+        scopes = Array.isArray(data?.scopes) ? data.scopes.filter((x) => typeof x === "string") : scopes;
+        if (persist) try {
           fs.mkdirSync(configDir, { recursive: true });
           const file = fileFor();
           fs.writeFileSync(file, JSON.stringify({ fetchedAt, tools }), { mode: 0o600 });
@@ -114,6 +119,7 @@ export function createCatalog({ base, headers, configDir, enabled = true, now = 
         signature = s;
         return changed;
       } catch {
+        lastStatus = 0;
         return false;
       } finally {
         clearTimeout(timer);
@@ -126,6 +132,9 @@ export function createCatalog({ base, headers, configDir, enabled = true, now = 
   return {
     tools: () => (enabled ? tools : []),
     has: (name) => enabled && tools.some((t) => t.name === name),
+    scopes: () => scopes,
+    status: () => lastStatus,
+    fetchedAt: () => fetchedAt,
     stale: () => enabled && now() - fetchedAt > CATALOG_TTL_MS,
     refresh,
   };

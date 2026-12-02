@@ -32,6 +32,8 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
+import dns from "node:dns/promises";
+import net from "node:net";
 
 const VERSION = JSON.parse(
   fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8")
@@ -41,10 +43,48 @@ const SITE_INITS = ["starter", "blank", "mini-landing", "shop-starter", "service
 /** Безвредная операция, когда нужен только init: бэкенд не принимает пустой ops[]. */
 const SITE_NOOP_OPS = [{ op: "set_settings", settings: {} }];
 const PKG_NAME = "@retensy/mcp";
+/**
+ * Remote-режим (src/http.mjs): процесс обслуживает МНОГО пользователей, поэтому токен/каталог живут только в
+ * контексте запроса (AsyncLocalStorage), а env/файлы/cookie/локальная ФС и самообновление отключены.
+ * http.mjs выставляет globalThis.__RETENSY_MCP_REMOTE__ ДО импорта этого модуля; stdio-режим его не трогает.
+ */
+const REMOTE = globalThis.__RETENSY_MCP_REMOTE__ === true;
+export const reqCtx = new AsyncLocalStorage();
 const BASE = (process.env.RETENSY_BASE_URL || "https://bots.retensy.com").replace(/\/+$/, "");
 const CONFIG_DIR = path.join(os.homedir(), ".retensy-bot-graph");
 const TOKEN_FILE = path.join(CONFIG_DIR, "token");
-const TOKENS_PAGE = `${BASE}/bots/mcp-tokens`;
+// Публичный адрес для текстов пользователю (в remote BASE — внутренний адрес бэкенда, его показывать нельзя).
+const PUBLIC_BASE = (process.env.RETENSY_PUBLIC_BASE_URL || BASE).replace(/\/+$/, "");
+const TOKENS_PAGE = `${PUBLIC_BASE}/bots/mcp-tokens`;
+
+/** Локальный путь пользователя (~ раскрывается). В remote-режиме локальной ФС нет: доступ к диску сервера закрыт. */
+function localPath(p) {
+  if (REMOTE) throw new Error("Работа с локальными файлами недоступна в удалённом (HTTP) режиме: передай данные инлайн (graph/ops/text) или ссылкой url.");
+  return path.resolve(String(p).replace(/^~(?=$|[/\\])/, os.homedir()));
+}
+
+/** Скачивание по url, который прислал клиент. В remote — только публичный https, без редиректов (защита от SSRF во внутреннюю сеть). */
+async function fetchExternal(url) {
+  if (!REMOTE) return fetch(url);
+  let u;
+  try { u = new URL(String(url)); } catch { throw new Error("Некорректный url."); }
+  if (u.protocol !== "https:") throw new Error("В удалённом режиме url должен быть https.");
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => []);
+  if (!addrs.length || addrs.some((x) => isPrivateAddress(x.address))) throw new Error("Этот адрес недоступен для скачивания.");
+  const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(20000) });
+  if (r.status >= 300 && r.status < 400) throw new Error("Редиректы при скачивании в удалённом режиме не поддерживаются: дай прямую ссылку на файл.");
+  return r;
+}
+export function isPrivateAddress(ip) {
+  const a = String(ip).toLowerCase();
+  if (net.isIPv4(a)) {
+    const [p, q] = a.split(".").map(Number);
+    return p === 0 || p === 10 || p === 127 || (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31) || (p === 192 && q === 168) || (p === 100 && q >= 64 && q <= 127) || p >= 224;
+  }
+  if (a.startsWith("::ffff:")) return a.includes(".") ? isPrivateAddress(a.slice(7)) : true;
+  return a === "::" || a === "::1" || /^f[cd]/.test(a) || /^fe[89ab]/.test(a);
+}
 
 const ACCOUNTS_FILE = path.join(CONFIG_DIR, "accounts.json");
 const ACCOUNT_ARG = "retensyAccount";
@@ -87,7 +127,7 @@ const SHOP_TOOL = /^((catalog|shop|order|commerce|promo|delivery)_|(clients_list
 const SHOP_ID = /^[0-9a-fA-F-]{24,36}$/;
 /** Управление списком магазинов: без выбора магазина заголовком. */
 const SHOP_ADMIN = new Set(["shop_list", "shop_create", "shop_link_site", "shop_link_bot"]);
-function withShopArg(tool) {
+export function withShopArg(tool) {
   if (!SHOP_TOOL.test(tool.name) || SHOP_ADMIN.has(tool.name)) return tool;
   const schema = tool.inputSchema || { type: "object" };
   if (schema.properties?.shopId) return tool;
@@ -126,6 +166,9 @@ function readFileToken() {
   try { return fs.readFileSync(TOKEN_FILE, "utf8").trim(); } catch { return ""; }
 }
 function getToken() {
+  const ctx = reqCtx.getStore();
+  if (ctx) return ctx.token || "";
+  if (REMOTE) return ""; // remote: токен только из контекста запроса, никогда из env/файла
   const scoped = callAuth.getStore()?.token;
   if (scoped) return scoped;
   // Если переменная не задана, Claude Code отдаёт шаблон "${RETENSY_MCP_TOKEN}" литералом —
@@ -135,10 +178,12 @@ function getToken() {
   return readFileToken();
 }
 function getCookie() {
+  if (REMOTE || reqCtx.getStore()) return "";
   return process.env.RETENSY_COOKIE ||
     (process.env.RETENSY_SESSION_COOKIE ? `SESSION=${process.env.RETENSY_SESSION_COOKIE}` : "");
 }
 function saveToken(token) {
+  if (REMOTE) throw new Error("set_token недоступен в удалённом режиме.");
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
   fs.writeFileSync(TOKEN_FILE, token.trim() + "\n", { mode: 0o600 });
   try { fs.chmodSync(TOKEN_FILE, 0o600); } catch { /* windows */ }
@@ -393,8 +438,10 @@ async function api(path_, { method = "GET", body, rawBody, retry = false } = {})
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
     if (res.status === 401) {
-      throw new Error(`Доступ отклонён (HTTP 401). Токен невалиден, отозван или истёк.\n` +
-        `Создай новый на ${TOKENS_PAGE} и пришли мне — я сохраню через set_token.`);
+      const e401 = new Error(`Доступ отклонён (HTTP 401). Токен невалиден, отозван или истёк.\n` +
+        (REMOTE ? `Переподключи коннектор или создай новый токен на ${TOKENS_PAGE}.` : `Создай новый на ${TOKENS_PAGE} и пришли мне — я сохраню через set_token.`));
+      e401.status = 401;
+      throw e401;
     }
     const scopeErr = scopeError(res.status, data);
     if (scopeErr) throw scopeErr;
@@ -442,7 +489,7 @@ async function apiUpload(path_, { buf, fileName, type, fields = {} }) {
   const text = await res.text();
   try { return text ? JSON.parse(text) : { ok: true }; } catch { return { ok: true, response: text.slice(0, 300) }; }
 }
-const shopB2b = createShopB2b({ api: (p, o) => api(p, o), apiFile, apiUpload });
+const shopB2b = createShopB2b({ api: (p, o) => api(p, o), apiFile, apiUpload, localPath: REMOTE ? localPath : undefined });
 
 /** Описания прав токена — те же имена, что у бэкенда (PatScope). */
 const SCOPE_TITLES = {
@@ -484,7 +531,7 @@ function bodyReason(data) {
   return typeof e === "string" && e !== "Forbidden" && e !== "Payment Required" ? e.slice(0, 300) : "";
 }
 
-const SUBSCRIPTION_PAGE = `${BASE}/billing`;
+const SUBSCRIPTION_PAGE = `${PUBLIC_BASE}/billing`;
 const PAYMENT_REASONS = {
   broadcast_not_available: "рассылки недоступны на текущем тарифе",
   broadcast_quota_exceeded: "исчерпана месячная квота получателей рассылок",
@@ -528,12 +575,12 @@ async function uploadMedia({ filePath, url, filename }) {
   if (!isAuthed()) throw new Error(NO_AUTH_HELP);
   let bytes, name, mime;
   if (filePath) {
-    const abs = path.resolve(String(filePath).replace(/^~(?=$|[/\\])/, os.homedir()));
+    const abs = localPath(filePath);
     try { bytes = fs.readFileSync(abs); } catch { throw new Error(`Файл не найден: ${abs}`); }
     name = filename || path.basename(abs);
     mime = guessMime(name);
   } else if (url) {
-    const r = await fetch(url);
+    const r = await fetchExternal(url);
     if (!r.ok) throw new Error(`Не удалось скачать файл по url (HTTP ${r.status}).`);
     bytes = Buffer.from(await r.arrayBuffer());
     let base = "file"; try { base = path.basename(new URL(url).pathname) || "file"; } catch { /* ignore */ }
@@ -568,12 +615,12 @@ async function uploadSiteAsset(siteId, { filePath, url, quality }) {
   if (!siteId) throw new Error("Передай siteId.");
   let bytes, name, mime;
   if (filePath) {
-    const abs = path.resolve(String(filePath).replace(/^~(?=$|[/\\])/, os.homedir()));
+    const abs = localPath(filePath);
     try { bytes = fs.readFileSync(abs); } catch { throw new Error(`Файл не найден: ${abs}`); }
     name = path.basename(abs);
     mime = guessMime(name);
   } else if (url) {
-    const r = await fetch(url);
+    const r = await fetchExternal(url);
     if (!r.ok) throw new Error(`Не удалось скачать файл по url (HTTP ${r.status}).`);
     bytes = Buffer.from(await r.arrayBuffer());
     try { name = path.basename(new URL(url).pathname) || "file"; } catch { name = "file"; }
@@ -650,11 +697,11 @@ async function siteLeadFileHead(siteId, leadId, fileId) {
     fileName: m ? m[1] : null,
     contentType: res.headers.get("content-type") || null,
     sizeBytes: len ? Number(len) : null,
-    downloadUrl: `${BASE}${path_}`,
+    downloadUrl: `${PUBLIC_BASE}${path_}`,
   };
 }
 function saveBinary(buf, savePath) {
-  const abs = path.resolve(String(savePath).replace(/^~(?=$|[/\\])/, os.homedir()));
+  const abs = localPath(savePath);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, buf);
   return okResult({ saved: abs, bytes: buf.length });
@@ -664,7 +711,7 @@ function saveBinary(buf, savePath) {
 async function migrationMultipart(path_, { filePath, platform, mapping }) {
   if (!isAuthed()) throw new Error(NO_AUTH_HELP);
   if (!filePath) throw new Error("Передай path — локальный CSV-файл.");
-  const abs = path.resolve(String(filePath).replace(/^~(?=$|[/\\])/, os.homedir()));
+  const abs = localPath(filePath);
   let bytes;
   try { bytes = fs.readFileSync(abs); } catch { throw new Error(`Файл не найден: ${abs}`); }
   const headers = {};
@@ -686,7 +733,14 @@ async function migrationMultipart(path_, { filePath, platform, mapping }) {
   return data;
 }
 
-const okResult = (obj) => ({ content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj, null, 2) }] });
+/** Лимит результата одного вызова (у Claude.ai ~150k символов; режем с запасом). */
+export const MAX_RESULT_CHARS = 140000;
+const clip = (t) => (REMOTE && t.length > MAX_RESULT_CHARS
+  ? t.slice(0, MAX_RESULT_CHARS) + `
+…[результат обрезан: показано ${MAX_RESULT_CHARS} из ${t.length} символов. Сузь запрос: фильтры, page/size.]`
+  : t);
+// В remote — компактный JSON (в 1.3–1.5 раза меньше токенов); stdio остаётся как был (pretty).
+const okResult = (obj) => ({ content: [{ type: "text", text: clip(typeof obj === "string" ? obj : JSON.stringify(obj, ...(REMOTE ? [] : [null, 2]))) }] });
 const errResult = (e) => ({ isError: true, content: [{ type: "text", text: "❌ " + (e?.message || String(e)) }] });
 
 // Чистое зеркало org.skiddgoddamn.service.bot.chain.ChainGraphValidator (backend/retensy-bots) —
@@ -783,7 +837,7 @@ function extractGraph(g) {
 // Прочитать граф из локального файла (поддерживается ~). MCP исполняется на машине пользователя,
 // поэтому большой граф можно не передавать инлайном, а сослаться файлом — без обрезания/ошибок.
 function readGraphFile(p) {
-  const abs = path.resolve(String(p).replace(/^~(?=$|[/\\])/, os.homedir()));
+  const abs = localPath(p);
   let raw;
   try { raw = fs.readFileSync(abs, "utf8"); } catch { throw new Error(`Файл графа не найден: ${abs}`); }
   let obj;
@@ -792,7 +846,7 @@ function readGraphFile(p) {
 }
 // То же самое для BotHelp-дампов (scenario.json / external_requests/*.json) — локальный файл, не инлайн.
 function readJsonFile(p, label) {
-  const abs = path.resolve(String(p).replace(/^~(?=$|[/\\])/, os.homedir()));
+  const abs = localPath(p);
   let raw;
   try { raw = fs.readFileSync(abs, "utf8"); } catch { throw new Error(`${label} не найден: ${abs}`); }
   try { return JSON.parse(raw); } catch (e) { throw new Error(`${label} — невалидный JSON: ${abs}. ${e?.message || e}`); }
@@ -1191,7 +1245,7 @@ function qs(params) {
 function exportResult(data, savePath) {
   const text = data == null ? "" : typeof data === "string" ? data : JSON.stringify(data, null, 2);
   if (!savePath) return okResult(text || "Пусто: выгружать нечего.");
-  const abs = path.resolve(String(savePath).replace(/^~(?=$|[/\\])/, os.homedir()));
+  const abs = localPath(savePath);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, text);
   return okResult({ saved: abs, bytes: Buffer.byteLength(text) });
@@ -1199,10 +1253,10 @@ function exportResult(data, savePath) {
 
 // =====================================================================// Подключения сервисов
 // =====================================================================/** IA v2: каталог и подключения — раздел «Интеграции». Старые /bots/connect|integrations остаются в кабинете (Instagram — там). */
-const CONNECT_PAGE = `${BASE}/integrations`;
+const CONNECT_PAGE = `${PUBLIC_BASE}/integrations`;
 const INTEGRATIONS_PAGE = CONNECT_PAGE;
-const LEGACY_CONNECT_PAGE = `${BASE}/bots/connect`;
-const INSTAGRAM_CONNECT_PAGE = `${BASE}/bots/instagram`;
+const LEGACY_CONNECT_PAGE = `${PUBLIC_BASE}/bots/connect`;
+const INSTAGRAM_CONNECT_PAGE = `${PUBLIC_BASE}/bots/instagram`;
 /** Ключи с секретами: бэкенд их не отдаёт (только маска hint), но вычищаем и здесь — секрет не должен попасть в вывод. */
 const SECRET_OUT_RX = /^(creds|credsEnc|credentials|password|api_?key|.*secret(key)?|.*token)$/i;
 function withoutSecrets(v) {
@@ -1759,7 +1813,7 @@ async function handleCall(params) {
     case "get_graph": {
       const g = await api(`/api/bots/graphs/${a.graphId}`);
       if (a.saveToFile) {
-        const abs = path.resolve(String(a.saveToFile).replace(/^~(?=$|[/\\])/, os.homedir()));
+        const abs = localPath(a.saveToFile);
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         fs.writeFileSync(abs, JSON.stringify(g, null, 2));
         return okResult({ savedTo: abs, ...graphSummary(g), note: "Полный граф записан в файл; здесь — сводка. Правь файл и заливай через update_graph/edit_graph_live с graphFile." });
@@ -1951,7 +2005,7 @@ async function handleCall(params) {
     case "site_get": {
       const doc = await api(`/api/bots/pages/${a.siteId}/document`);
       if (a.saveToFile) {
-        const abs = path.resolve(String(a.saveToFile).replace(/^~(?=$|[/\\])/, os.homedir()));
+        const abs = localPath(a.saveToFile);
         fs.writeFileSync(abs, JSON.stringify(doc, null, 2));
         return okResult({ revision: doc?.revision, publishedRevision: doc?.publishedRevision, savedTo: abs });
       }
@@ -2717,7 +2771,7 @@ async function handleCall(params) {
       const scenario = readJsonFile(a.scenarioFile, "scenarioFile");
       let externalRequests = {};
       if (a.externalRequestsDir) {
-        const dir = path.resolve(String(a.externalRequestsDir).replace(/^~(?=$|[/\\])/, os.homedir()));
+        const dir = localPath(a.externalRequestsDir);
         let files = [];
         try { files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")); }
         catch { throw new Error(`externalRequestsDir не найден: ${dir}`); }
@@ -3465,7 +3519,7 @@ const catalog = createCatalog({
   base: BASE,
   headers: authHeaders,
   configDir: CONFIG_DIR,
-  enabled: (process.env.RETENSY_MCP_CATALOG || "on").trim().toLowerCase() !== "off",
+  enabled: !REMOTE && (process.env.RETENSY_MCP_CATALOG || "on").trim().toLowerCase() !== "off",
 });
 
 const LOCAL_TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
@@ -3512,6 +3566,10 @@ for (const t of TOOLS) {
   if (!/спроси пользователя перед вызовом/.test(t.description)) t.description = `${t.description} ${IRREVERSIBLE_NOTE}`;
 }
 
+export { callAuth, TOOLS, LOCAL_TOOL_NAMES, ACCOUNT_ARG, handleCall, callCatalog, okResult, errResult, VERSION, BASE, PUBLIC_BASE };
+
+/** stdio-режим: один процесс = один пользователь (токен из env/файла). Для remote не запускается (см. http.mjs). */
+function startStdio() {
 function notifyListChanged() { send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }); }
 /** Обновить каталог в фоне; изменился набор — сказать клиенту перечитать tools/list. */
 function refreshCatalog() {
@@ -3575,3 +3633,7 @@ process.stderr.write(`[retensy-mcp] MCP ${VERSION}. BASE=${BASE}. Авториз
 
 // Проверка обновлений — не блокирует старт и не ломает работу без сети.
 checkForUpdate();
+}
+
+
+if (!REMOTE) startStdio();
