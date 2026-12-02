@@ -21,7 +21,8 @@ const backend = http.createServer((req, res) => {
   req.on("end", () => {
     const tok = (req.headers.authorization || "").replace(/^Bearer /, "");
     const json = (c, o) => { res.writeHead(c, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
-    if (tok === TOK_BAD) return json(401, { error: "unauthorized" });
+    const known = [TOK_A, TOK_B, TOK_C, TOK_D].includes(tok) || tok.startsWith("zmcp_e5") || tok.startsWith("zmcp_f5");
+    if (tok === TOK_BAD || !known) { if (req.url === "/api/agent-tools/whoami") whoamiHits++; return json(401, { error: "unauthorized" }); }
     if (req.url === "/api/agent-tools/whoami") { whoamiHits++; if (tok === TOK_C) return json(200, { scopes: ["read"], legacy: false }); if (tok === TOK_D) return json(404, {}); return json(200, { scopes: ["read", "write:bots", "write:sites", "crm", "broadcast", "billing", "destructive", "reels"], legacy: true }); }
     if (req.url === "/api/agent-tools/catalog") return json(200, { version: 1, tools: CATS[tok] || [], ...(tok === TOK_D ? { scopes: ["read"] } : {}) });
     if (req.url === "/api/bots") return setTimeout(() => json(200, [{ id: "bot-of-" + tok.slice(5, 9) }]), Math.random() * 30);
@@ -31,7 +32,10 @@ const backend = http.createServer((req, res) => {
 await new Promise((r) => backend.listen(0, "127.0.0.1", r));
 process.env.BACKEND_URL = `http://127.0.0.1:${backend.address().port}`;
 process.env.PUBLIC_BASE_URL = "https://bots.example.test";
-const { createServer } = await import("../src/http.mjs");
+process.env.MCP_RATE_PER_MIN = "200";
+process.env.MCP_IP_RATE_PER_MIN = "400";
+const { createServer, _debug, MAX_BATCH } = await import("../src/http.mjs");
+const idx = await import("../src/index.mjs");
 const origLog = console.log;
 const srv = createServer();
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
@@ -140,6 +144,68 @@ const fileCall = await rpc("/mcp/all", TOK_A, "tools/call", { name: "upload_file
 check("локальный путь недоступен", fileCall.body.result?.isError === true && /локальн/i.test(fileCall.body.result.content[0].text));
 const ssrf = await rpc("/mcp/all", TOK_A, "tools/call", { name: "upload_file", arguments: { url: "https://127.0.0.1/x" } });
 check("SSRF на loopback закрыт", ssrf.body.result?.isError === true);
+
+// ---- M3: адреса ----
+const priv = ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "198.18.0.1", "192.0.0.1", "224.0.0.1", "0.0.0.0", "255.255.255.255",
+  "::1", "::", "fe80::1", "fc00::1", "fd12::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:a00:1", "64:ff9b::7f00:1", "2002:7f00:1::", "2001:db8::1", "2001::1"];
+const pub = ["8.8.8.8", "1.1.1.1", "93.184.216.34", "2606:4700:4700::1111", "2a00:1450:4001::1"];
+check("закрыты все приватные/служебные адреса v4 и v6", priv.every((a) => idx.isPrivateAddress(a)));
+check("публичные адреса открыты", pub.every((a) => !idx.isPrivateAddress(a)));
+check("мусор вместо адреса считается закрытым", idx.isPrivateAddress("not-an-ip"));
+const hostCall = (url) => rpc("/mcp/all", TOK_A, "tools/call", { name: "upload_file", arguments: { url } });
+check("localhost по имени закрыт (проверка в lookup)", (await hostCall("https://localhost/x")).body.result?.isError === true);
+check("mapped v6 литерал закрыт", (await hostCall("https://[::ffff:7f00:1]/x")).body.result?.isError === true);
+
+// ---- M4: потолок размера и редиректы (через http-транспорт на loopback, только в тесте) ----
+const dl = http.createServer((req, res) => {
+  if (req.url === "/small") { res.writeHead(200, { "Content-Type": "text/plain" }); return res.end("hello"); }
+  if (req.url === "/declared") { res.writeHead(200, { "Content-Length": String(idx.MAX_DOWNLOAD_BYTES + 1) }); return res.end("x"); }
+  if (req.url === "/redirect") { res.writeHead(302, { Location: "http://127.0.0.1/" }); return res.end(); }
+  if (req.url === "/stream") { // без content-length, чанками сверх лимита
+    res.writeHead(200);
+    const chunk = Buffer.alloc(1024 * 1024, 1);
+    let sent = 0;
+    const tick = () => { while (sent <= idx.MAX_DOWNLOAD_BYTES + 3 * 1024 * 1024) { sent += chunk.length; if (!res.write(chunk)) return res.once("drain", tick); } res.end(); };
+    return tick();
+  }
+  res.writeHead(404); res.end();
+});
+await new Promise((r) => dl.listen(0, "127.0.0.1", r));
+const dlUrl = (p) => new URL(`http://127.0.0.1:${dl.address().port}${p}`);
+const opts = { transport: http, allowPrivate: true };
+const small = await idx.downloadPinned(dlUrl("/small"), opts);
+check("маленький файл скачивается", small.ok && Buffer.from(await small.arrayBuffer()).toString() === "hello");
+check("заявленный размер больше лимита отклоняется", await idx.downloadPinned(dlUrl("/declared"), opts).then(() => false, () => true));
+check("поток сверх лимита обрывается", await idx.downloadPinned(dlUrl("/stream"), opts).then((r) => r.arrayBuffer()).then(() => false, (e) => /больше/.test(e.message)));
+check("редирект отклонён", await idx.downloadPinned(dlUrl("/redirect"), opts).then(() => false, () => true));
+check("по умолчанию loopback закрыт даже без https-проверки", await idx.downloadPinned(dlUrl("/small"), { transport: http }).then(() => false, (e) => /недоступен/.test(e.message)));
+dl.close();
+
+// ---- M5: лимиты и записи только для подтверждённых токенов ----
+const IP1 = { "X-Real-IP": "9.9.9.1" };
+const before = _debug();
+const hits0 = whoamiHits;
+const codes = [];
+for (let i = 0; i < 25; i++) codes.push((await rpc("/mcp", "zmcp_" + (i + 1).toString(16).padStart(60, "0"), "tools/list", undefined, 1, IP1)).status);
+const after = _debug();
+check("неизвестные токены: 401, затем 429 по IP после 20 неудач", codes.slice(0, 20).every((c) => c === 401) && codes.slice(20).every((c) => c === 429));
+check("неизвестные токены не создают записей каталога и счётчиков", after.catalogs === before.catalogs && after.rates === before.rates);
+check("бэкенд не получает запросов после блокировки (не больше 20 whoami)", whoamiHits - hits0 <= 20);
+const IP2 = { "X-Real-IP": "9.9.9.2" };
+const h1 = whoamiHits;
+for (let i = 0; i < 6; i++) await rpc("/mcp", TOK_BAD, "ping", undefined, 1, IP2);
+check("негативный кэш: повторный плохой токен не ходит в бэкенд", whoamiHits - h1 === 0 || whoamiHits - h1 === 1);
+const TOK_E = "zmcp_" + "e5".repeat(30);
+const IP3 = { "X-Real-IP": "9.9.9.3" };
+const batch = (n) => fetch(URL_ + "/mcp", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOK_E}`, ...IP3 }, body: JSON.stringify(Array.from({ length: n }, (_, i) => ({ jsonrpc: "2.0", id: i + 1, method: "ping" }))) });
+check(`пакет больше ${MAX_BATCH} отклонён`, (await batch(MAX_BATCH + 1)).status === 400);
+check(`пакет из ${MAX_BATCH} проходит`, (await batch(MAX_BATCH)).status === 200);
+let limited = 0;
+for (let i = 0; i < 14; i++) if ((await batch(MAX_BATCH)).status === 429) limited++;
+check("каждый запрос пакета считается в лимит токена", limited > 0);
+const ipCodes = [];
+for (let c = 0; c < 9; c++) ipCodes.push(...await Promise.all(Array.from({ length: 50 }, (_, i) => rpc("/mcp", "zmcp_f5" + (c * 50 + i).toString(16).padStart(58, "0"), "ping", undefined, 1, { "X-Real-IP": "9.9.9.4" }).then((r) => r.status))));
+check("лимит по IP срабатывает (429) раньше любых токенов", ipCodes.filter((c) => c === 429).length >= 40);
 
 srv.close(); backend.close();
 console.log(failed ? `\nHTTP FAIL: ${failed}` : "\nhttp tests OK");

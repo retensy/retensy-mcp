@@ -32,8 +32,9 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
-import dns from "node:dns/promises";
 import net from "node:net";
+import https from "node:https";
+import dnsCb from "node:dns";
 
 const VERSION = JSON.parse(
   fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8")
@@ -63,27 +64,107 @@ function localPath(p) {
   return path.resolve(String(p).replace(/^~(?=$|[/\\])/, os.homedir()));
 }
 
-/** Скачивание по url, который прислал клиент. В remote — только публичный https, без редиректов (защита от SSRF во внутреннюю сеть). */
+/** Потолок размера скачиваемого по url файла (remote); совпадает с лимитом медиа на бэкенде. */
+export const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
+
+/** Разворачивает IPv6 в 8 групп (числа) или null. */
+function v6groups(addr) {
+  let a = String(addr).toLowerCase().split("%")[0];
+  const dotted = a.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (dotted) {
+    const p = dotted[2].split(".").map(Number);
+    if (p.length !== 4 || p.some((x) => !(x >= 0 && x <= 255))) return null;
+    a = dotted[1] + ((p[0] << 8) | p[1]).toString(16) + ":" + ((p[2] << 8) | p[3]).toString(16);
+  }
+  const halves = a.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const g = [...head, ...Array(fill).fill("0"), ...tail].map((x) => parseInt(x, 16));
+  return g.length === 8 && g.every((x) => x >= 0 && x <= 0xffff) ? g : null;
+}
+
+/** Любой не публичный адрес: приватные, loopback, link-local, CGNAT, multicast, документационные, NAT64, 6to4, Teredo, mapped. Непонятное считается закрытым. */
+export function isPrivateAddress(ip) {
+  const a = String(ip).trim();
+  if (net.isIPv4(a)) {
+    const [p, q, r] = a.split(".").map(Number);
+    return p === 0 || p === 10 || p === 127 || p >= 224
+      || (p === 100 && q >= 64 && q <= 127) || (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31)
+      || (p === 192 && q === 168) || (p === 192 && q === 0 && r === 0) || (p === 192 && q === 0 && r === 2)
+      || (p === 192 && q === 88 && r === 99) || (p === 198 && (q === 18 || q === 19)) || (p === 198 && q === 51 && r === 100)
+      || (p === 203 && q === 0 && r === 113);
+  }
+  if (!net.isIPv6(a)) return true;
+  const g = v6groups(a);
+  if (!g) return true;
+  const v4 = (hi, lo) => isPrivateAddress(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return v4(g[6], g[7]);            // ::ffff:a.b.c.d
+  if (g.slice(0, 6).every((x) => x === 0)) return g[6] === 0 && g[7] <= 1 ? true : v4(g[6], g[7]); // ::, ::1, ::a.b.c.d
+  if (g[0] === 0x64 && g[1] === 0xff9b) return true;                                             // NAT64
+  if (g[0] === 0x2002) return true;                                                              // 6to4
+  if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) return true;                            // Teredo, документация
+  if ((g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xff00) === 0xff00) return true; // ULA, link-local, multicast
+  return false;
+}
+
+/**
+ * Скачивание по url клиента. В remote: только https, адрес резолвится ОДИН раз и соединение идёт именно на проверенный IP
+ * (lookup агента), редиректы запрещены, размер ограничен потоково. Возвращает минимальный Response-подобный объект.
+ */
 async function fetchExternal(url) {
   if (!REMOTE) return fetch(url);
   let u;
   try { u = new URL(String(url)); } catch { throw new Error("Некорректный url."); }
   if (u.protocol !== "https:") throw new Error("В удалённом режиме url должен быть https.");
   const host = u.hostname.replace(/^\[|\]$/g, "");
-  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => []);
-  if (!addrs.length || addrs.some((x) => isPrivateAddress(x.address))) throw new Error("Этот адрес недоступен для скачивания.");
-  const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(20000) });
-  if (r.status >= 300 && r.status < 400) throw new Error("Редиректы при скачивании в удалённом режиме не поддерживаются: дай прямую ссылку на файл.");
-  return r;
+  if (net.isIP(host) && isPrivateAddress(host)) throw new Error("Этот адрес недоступен для скачивания.");
+  return downloadPinned(u);
 }
-export function isPrivateAddress(ip) {
-  const a = String(ip).toLowerCase();
-  if (net.isIPv4(a)) {
-    const [p, q] = a.split(".").map(Number);
-    return p === 0 || p === 10 || p === 127 || (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31) || (p === 192 && q === 168) || (p === 100 && q >= 64 && q <= 127) || p >= 224;
-  }
-  if (a.startsWith("::ffff:")) return a.includes(".") ? isPrivateAddress(a.slice(7)) : true;
-  return a === "::" || a === "::1" || /^f[cd]/.test(a) || /^fe[89ab]/.test(a);
+
+/** Соединение строго на проверенный IP (lookup агента проверяет все адреса и отдаёт один). opts только для тестов. */
+export function downloadPinned(u, { transport = https, allowPrivate = false } = {}) {
+  const literal = u.hostname.replace(/^\[|\]$/g, "");
+  if (!allowPrivate && net.isIP(literal) && isPrivateAddress(literal)) return Promise.reject(new Error("Этот адрес недоступен для скачивания."));
+  const lookup = (hostname, opts, cb) => {
+    dnsCb.lookup(hostname, { all: true }, (err, list) => {
+      if (err) return cb(err);
+      if (!list.length || (!allowPrivate && list.some((x) => isPrivateAddress(x.address)))) return cb(new Error("Этот адрес недоступен для скачивания."));
+      const first = list[0];
+      if (opts && opts.all) return cb(null, [first]);
+      cb(null, first.address, first.family);
+    });
+  };
+  return new Promise((resolve, reject) => {
+    const req = transport.request(u, { method: "GET", lookup, timeout: 20000, headers: { "User-Agent": "retensy-mcp" } }, (res) => {
+      const status = res.statusCode || 0;
+      if (status >= 300 && status < 400) { res.destroy(); return reject(new Error("Редиректы при скачивании в удалённом режиме не поддерживаются: дай прямую ссылку на файл.")); }
+      const declared = Number(res.headers["content-length"]);
+      if (declared > MAX_DOWNLOAD_BYTES) { res.destroy(); return reject(new Error(`Файл больше ${MAX_DOWNLOAD_BYTES / 1024 / 1024} МБ.`)); }
+      const chunks = []; let size = 0;
+      const body = new Promise((ok, fail) => {
+        res.on("data", (c) => {
+          size += c.length;
+          if (size > MAX_DOWNLOAD_BYTES) { fail(new Error(`Файл больше ${MAX_DOWNLOAD_BYTES / 1024 / 1024} МБ.`)); res.destroy(); return; }
+          chunks.push(c);
+        });
+        res.on("end", () => ok(Buffer.concat(chunks)));
+        res.on("error", fail);
+        res.on("aborted", () => fail(new Error("Скачивание оборвано.")));
+      });
+      resolve({
+        ok: status >= 200 && status < 300, status,
+        headers: { get: (n) => { const v = res.headers[String(n).toLowerCase()]; return Array.isArray(v) ? v[0] : v ?? null; } },
+        arrayBuffer: async () => { const b = await body; return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); },
+      });
+      body.catch(() => {}); // ошибка уйдёт тому, кто вызовет arrayBuffer
+    });
+    req.on("timeout", () => req.destroy(new Error("Таймаут скачивания.")));
+    req.on("error", (e) => reject(new Error(`Не удалось скачать файл: ${e.message}`)));
+    req.end();
+  });
 }
 
 const ACCOUNTS_FILE = path.join(CONFIG_DIR, "accounts.json");

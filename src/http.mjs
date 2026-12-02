@@ -42,40 +42,58 @@ const INSTRUCTIONS = "Retensy: конструктор ботов (Telegram, MAX,
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
-// ---- Состояние по токену (только в памяти, ключ = хэш токена) ----
-const catalogs = new Map(); // hash -> { catalog, last }
+// ---- Состояние по токену (только в памяти, ключ = хэш токена; записи только для токенов, подтверждённых бэкендом) ----
+const catalogs = new Map(); // hash -> { catalog, last, who:{at,scopes} }; порядок Map = LRU
 const rates = new Map();    // hash -> { n, reset }
+const badTokens = new Map(); // hash -> until (негативный кэш 401)
+const ipRates = new Map();  // ip -> { n, reset }
+const ipFails = new Map();  // ip -> { n, reset }
 const MAX_ENTRIES = 500;
+const MAX_SMALL = 5000;
 const IDLE_MS = 15 * 60 * 1000;
+const BAD_TTL = 60 * 1000;
+const WHOAMI_TTL = 60 * 1000;
+const IP_RATE = Number(process.env.MCP_IP_RATE_PER_MIN) || 600;
+const IP_FAIL_RATE = Number(process.env.MCP_IP_FAIL_PER_MIN) || 20;
+export const MAX_BATCH = 20;
 
-function catalogFor(token) {
+function capMap(map, max) { while (map.size >= max) map.delete(map.keys().next().value); }
+
+function entryFor(token) {
   const key = sha(token);
   let e = catalogs.get(key);
-  if (!e) {
-    if (catalogs.size >= MAX_ENTRIES) {
-      const oldest = [...catalogs.entries()].sort((a, b) => a[1].last - b[1].last)[0];
-      if (oldest) catalogs.delete(oldest[0]);
-    }
+  if (e) { catalogs.delete(key); } else {
+    capMap(catalogs, MAX_ENTRIES);
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
-    e = { catalog: createCatalog({ base: core.BASE, headers: () => headers, configDir: "", persist: false, trustedBase: true }), last: 0 };
-    catalogs.set(key, e);
+    e = { catalog: createCatalog({ base: core.BASE, headers: () => headers, configDir: "", persist: false, trustedBase: true }), last: 0, who: null };
   }
   e.last = Date.now();
-  return e.catalog;
+  catalogs.set(key, e); // в конец = самый свежий
+  return e;
 }
+const catalogFor = (token) => entryFor(token).catalog;
+
 setInterval(() => {
   const now = Date.now();
   for (const [k, v] of catalogs) if (now - v.last > IDLE_MS) catalogs.delete(k);
-  for (const [k, v] of rates) if (now > v.reset) rates.delete(k);
+  for (const m of [rates, ipRates, ipFails]) for (const [k, v] of m) if (now > v.reset) m.delete(k);
+  for (const [k, until] of badTokens) if (now > until) badTokens.delete(k);
 }, 60000).unref();
 
-function rateLimited(token) {
-  const key = sha(token);
+function bump(map, key, cost, max) {
   const now = Date.now();
-  let r = rates.get(key);
-  if (!r || now > r.reset) { r = { n: 0, reset: now + 60000 }; rates.set(key, r); }
-  r.n += 1;
-  return r.n > RATE;
+  let r = map.get(key);
+  if (!r || now > r.reset) { capMap(map, MAX_SMALL); r = { n: 0, reset: now + 60000 }; map.set(key, r); }
+  r.n += cost;
+  return r.n > max;
+}
+/** Лимит по токену; cost = число вызовов в пакете. Вызывать только после подтверждения токена. */
+function rateLimited(token, cost = 1) { return bump(rates, sha(token), cost, RATE); }
+
+/** IP клиента: X-Real-IP ставит nginx (прокси доверенный); без прокси - адрес сокета. */
+function clientIp(req) {
+  const real = String(req.headers["x-real-ip"] || "").trim();
+  return real && real.length <= 64 ? real : req.socket.remoteAddress || "?";
 }
 
 class AuthError extends Error {}
@@ -86,25 +104,34 @@ async function ensureCatalog(cat) {
   if (cat.status() === 401) throw new AuthError("token rejected");
 }
 
-const WHOAMI_TTL = 60 * 1000;
-/** Права токена: GET /api/agent-tools/whoami (кэш на минуту, ключ = хэш токена), запасной путь - scopes из каталога. */
+/**
+ * Подтверждение токена бэкендом: GET /api/agent-tools/whoami (кэш на минуту). 401 попадает в негативный кэш и не создаёт записей;
+ * запись по токену появляется только после ответа 200 (или 404 у старого бэкенда без whoami).
+ */
+async function authenticate(token) {
+  const key = sha(token);
+  const until = badTokens.get(key);
+  if (until && Date.now() < until) throw new AuthError("token rejected");
+  const known = catalogs.get(key);
+  if (known?.who && Date.now() - known.who.at < WHOAMI_TTL) { entryFor(token); return; }
+  let res;
+  try {
+    res = await fetch(`${core.BASE}/api/agent-tools/whoami`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) });
+  } catch { throw new BackendError(); }
+  if (res.status === 401) { capMap(badTokens, MAX_SMALL); badTokens.set(key, Date.now() + BAD_TTL); throw new AuthError("token rejected"); }
+  let scopes = null;
+  if (res.ok) {
+    try { const data = await res.json(); if (Array.isArray(data?.scopes)) scopes = data.scopes.filter((x) => typeof x === "string"); } catch { /* без прав */ }
+  } else if (res.status !== 404) throw new BackendError();
+  badTokens.delete(key);
+  entryFor(token).who = { at: Date.now(), scopes };
+}
+class BackendError extends Error {}
+
+/** Права токена: из whoami (authenticate), запасной путь - scopes из каталога. */
 async function scopesFor(token, cat) {
   const e = catalogs.get(sha(token));
-  if (e?.who && Date.now() - e.who.at < WHOAMI_TTL) return e.who.scopes;
-  let scopes = null;
-  try {
-    const res = await fetch(`${core.BASE}/api/agent-tools/whoami`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(4000) });
-    if (res.status === 401) throw new AuthError("token rejected");
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data?.scopes)) scopes = data.scopes.filter((x) => typeof x === "string");
-    }
-  } catch (err) {
-    if (err instanceof AuthError) throw err;
-  }
-  if (!scopes) scopes = cat.scopes();
-  if (e) e.who = { at: Date.now(), scopes };
-  return scopes;
+  return e?.who?.scopes || cat.scopes();
 }
 
 async function visibleTools(token, profile) {
@@ -210,9 +237,20 @@ export function createServer() {
       const unauthorized = () => send(401, { error: "unauthorized", message: "Нужен заголовок Authorization: Bearer zmcp_..." }, {
         ...cors, "WWW-Authenticate": `Bearer resource_metadata="${PUBLIC_BASE_URL}/.well-known/oauth-protected-resource${pathname}"`,
       });
+      // Сначала лимит по IP (до проверки токена и обращений к бэкенду), отдельно строже - по неудачным входам.
+      const ip = clientIp(req);
+      if (bump(ipRates, ip, 1, IP_RATE)) return send(429, { error: "rate_limited" }, { ...cors, "Retry-After": "30" });
+      const failed = ipFails.get(ip);
+      if (failed && Date.now() < failed.reset && failed.n >= IP_FAIL_RATE) return send(429, { error: "rate_limited" }, { ...cors, "Retry-After": "60" });
+      const failAuth = () => (bump(ipFails, ip, 1, IP_FAIL_RATE) ? send(429, { error: "rate_limited" }, { ...cors, "Retry-After": "60" }) : unauthorized());
       const m = /^Bearer (\S+)$/i.exec(String(req.headers.authorization || ""));
-      if (!m || !TOKEN_RX.test(m[1])) return unauthorized();
+      if (!m || !TOKEN_RX.test(m[1])) return failAuth();
       const token = m[1];
+      try { await authenticate(token); }
+      catch (e) {
+        if (e instanceof AuthError) return failAuth();
+        return send(502, rpcError(null, -32603, "Backend unavailable"), cors);
+      }
       if (rateLimited(token)) return send(429, { error: "rate_limited" }, { ...cors, "Retry-After": "30" });
 
       const ver = req.headers["mcp-protocol-version"];
@@ -226,6 +264,8 @@ export function createServer() {
 
       const batch = Array.isArray(parsed);
       const msgs = batch ? parsed : [parsed];
+      if (msgs.length > MAX_BATCH) return send(400, rpcError(null, -32600, `Слишком большой пакет (максимум ${MAX_BATCH})`), cors);
+      if (msgs.length > 1 && rateLimited(token, msgs.length - 1)) return send(429, { error: "rate_limited" }, { ...cors, "Retry-After": "30" });
       if (!msgs.length || msgs.some((x) => !x || typeof x !== "object" || x.jsonrpc !== "2.0")) return send(400, rpcError(null, -32600, "Invalid Request"), cors);
       rpcTag = msgs.map((x) => x.method === "tools/call" ? `call:${String(x.params?.name || "?").slice(0, 64)}` : String(x.method || "response")).join(",").slice(0, 200);
 
@@ -260,3 +300,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(JSON.stringify({ msg: "retensy-mcp http", version: core.VERSION, port, backend: BACKEND_URL }));
   });
 }
+
+/** Только для тестов: размеры внутренних таблиц (записи создаются лишь для подтверждённых бэкендом токенов). */
+export const _debug = () => ({ catalogs: catalogs.size, rates: rates.size, badTokens: badTokens.size });
