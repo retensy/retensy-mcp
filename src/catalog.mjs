@@ -18,7 +18,7 @@ const FETCH_TIMEOUT_MS = 6000;
 const RESERVED = new Set(["setup", "set_token", "account_add", "account_list", "account_remove"]);
 export const MAX_DESCRIPTION_BYTES = 2 * 1024;
 export const MAX_SCHEMA_BYTES = 8 * 1024;
-export const MAX_CATALOG_TOOLS = 300;
+export const MAX_CATALOG_TOOLS = 2000;
 const NAME_RX = /^[a-z][a-z0-9_]{2,63}$/;
 
 /** Валидная запись каталога: имя, описание, схема-объект. Остальное отбрасывается, а не ломает tools/list. */

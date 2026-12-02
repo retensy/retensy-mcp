@@ -36,7 +36,7 @@ check("описание 2 КБ принято", validCatalogTool({ name: "abc", 
 check("схема > 8 КБ отброшена", !validCatalogTool({ name: "abc", description: "d", inputSchema: { type: "object", properties: { a: { description: big(8200) } } } }));
 const letters = "abcdefghijklmnopqrstuvwxyz";
 const many = Array.from({ length: MAX_CATALOG_TOOLS + 20 }, (_, i) => ({ name: `tool_${letters[Math.floor(i / 26) % 26]}${letters[i % 26]}${letters[Math.floor(i / 676)]}`, description: "d", inputSchema: { type: "object" } }));
-check("не больше 300 инструментов каталога", mergeTools([], many).length === MAX_CATALOG_TOOLS);
+check("не больше MAX_CATALOG_TOOLS инструментов каталога (2000, все инструменты доступны)", mergeTools([], many).length === MAX_CATALOG_TOOLS);
 const ann = mergeTools([], [{ name: "danger_x", description: "d", inputSchema: { type: "object" }, requiresConfirmation: true }, { name: "safe_x", description: "d", inputSchema: { type: "object" } }]);
 check("destructiveHint для requiresConfirmation", ann[0].annotations?.destructiveHint === true && ann[1].annotations === undefined);
 check("confirmToken в тексте подтверждения", /confirmToken="tok123"/.test(confirmationText({ needsConfirmation: true, message: "m", confirmToken: "tok123" })));
