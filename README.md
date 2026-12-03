@@ -138,7 +138,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `write:sites` | сайты, лиды, VK-лендинги | `site_create`, `site_edit`, `site_publish`, `vk_landing_update`, `article_publish` |
 | `crm` | теги/переменные подписчиков, импорт, передача диалога оператору, записи. `booking_confirm`/`booking_reject` отправляют клиенту сообщение | `audience_tag_edit`, `bot_users_import`, `dialog_handoff`, `booking_create` |
 | `broadcast` | всё, что доходит до живых людей без участия человека: рассылки, ответы, посты, а также **включённая цепочка без согласования постов** (approvalMode `NONE`/`AI_ONLY`) и **публикация/правка/активация сценария с `TRIGGER_SCHEDULE`** | `broadcast_send`, `dialog_reply`, `channel_post`, `vk_post`, `chain_approve`, `chain_enable` (без согласования) |
-| `billing` | деньги и ключи, которые тратят бюджет | `ai_pack_purchase`, `agent_api_key_create` |
+| `billing` | деньги и ключи, которые тратят бюджет | `ai_pack_purchase`, `plan_checkout`, `billing_promo_create`, `agent_api_key_create` |
 | `destructive` | любое удаление и массовая выгрузка ПДн | `delete_graph`, `bot_delete`, `audience_export`, `site_leads_export` |
 
 - **Пресеты:** «Только чтение» = `read`; «Полный доступ» = все семь. По умолчанию в кабинете предлагается
@@ -362,6 +362,9 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `agent_api_key_create(agentId, name?)` / `agent_api_key_list(agentId)` / `agent_api_key_revoke(agentId, keyId, confirm:true)` | API-ключи публичного чата агента (`zagt_...`, секрет виден один раз) — для `POST /api/public/agents/{agentId}/chat` без основного токена |
 | `ai_packs()` | каталог пакетов AI-лимита сверх тарифа (размер — `limitVsStart`: доля или множитель месячного лимита Старта, рубли лимита не показываем) + остаток в процентах (`packLeftPercentOfMonthlyLimit`) |
 | `ai_pack_purchase(sku, method?, confirm:true)` | купить пакет — возвращает ссылку на оплату, деньги не списываются этим вызовом |
+| `billing_discount(planId?, period?, promoCode?)` | скидка на оплату тарифа платформы (каталог): без `planId` — положена ли скидка 30% на первую оплату по приглашению партнёра; с `planId` и `promoCode` — цена, итог к оплате, какая скидка действует (`REF` или `PROMO`: скидки не суммируются, берётся большая) и причина отказа промокода. Ничего не резервирует |
+| `plan_checkout(planId, period?, method, promoCode?, autoRenew, confirm:true)` | оплатить тариф платформы с промокодом (каталог, право `billing`): ссылка на оплату или выдача с баланса; сумма пересчитана на сервере |
+| `billing_promo_list(search?, activeOnly?)` / `billing_promo_create(code, kind, value, maxUses?, expiresAt?, userId?, email?, planIds?, note?)` / `billing_promo_toggle(id, active)` | **только администратор-владелец платформы** (каталог, видны лишь ему; партнёры промокоды создавать не могут): промокоды на оплату тарифов — процент или рубли, по умолчанию одноразовые, срок, персональный, по тарифам. Это не промокоды магазина (`promo_*`) |
 
 ### Магазин (каталог)
 
