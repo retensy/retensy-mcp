@@ -614,8 +614,8 @@ function bodyReason(data) {
 
 const SUBSCRIPTION_PAGE = `${PUBLIC_BASE}/billing`;
 const PAYMENT_REASONS = {
-  AI_LIMIT: "AI-лимит исчерпан: на бесплатном тарифе стартовый лимит 250 ₽ выдаётся один раз и только после подтверждения почты или привязки Telegram; иначе выбери платный тариф (Старт, Про, Про Макс, Бизнес, Бизнес Макс; месяц или год) или докупи пакет AI-лимита на платном",
-  PLAN_REQUIRED: "нужен платный тариф или подтверждённый аккаунт: подтверди почту либо привяжи Telegram, чтобы получить стартовый AI-лимит 250 ₽, или выбери тариф",
+  AI_LIMIT: "AI-лимит исчерпан: на бесплатном тарифе стартовый лимит (около 10 роликов и чат) выдаётся один раз и только после подтверждения почты или привязки Telegram; иначе выбери платный тариф (Старт, Про, Про Макс, Бизнес, Бизнес Макс; месяц или год) или докупи пакет AI-лимита на платном",
+  PLAN_REQUIRED: "нужен платный тариф или подтверждённый аккаунт: подтверди почту либо привяжи Telegram, чтобы получить стартовый AI-лимит (около 10 роликов и чат), или выбери тариф",
   broadcast_not_available: "рассылки недоступны на текущем тарифе",
   broadcast_quota_exceeded: "исчерпана месячная квота получателей рассылок",
 };
@@ -1758,7 +1758,7 @@ const TOOLS = [
   { name: "agent_api_key_list", description: "Список API-ключей агента (GET /api/bots/agents/{agentId}/api-keys): {id, name, keyPrefix, createdAt, lastUsedAt} — без секрета (key:null), секрет виден только один раз при agent_api_key_create. Read-only.", inputSchema: { type: "object", properties: { agentId: { type: "string" } }, required: ["agentId"] } },
   { name: "agent_api_key_revoke", description: "Отозвать API-ключ агента (DELETE /api/bots/agents/{agentId}/api-keys/{keyId}) — публичный чат с этим ключом сразу перестаёт отвечать (401). keyId — из agent_api_key_list. Необратимо: только по явной просьбе пользователя, с confirm:true.", inputSchema: { type: "object", properties: { agentId: { type: "string" }, keyId: { type: "string" }, confirm: { type: "boolean" } }, required: ["agentId", "keyId", "confirm"] } },
   // ---- Пакеты ответов ИИ сверх тарифа (решение владельца 14.10) ----
-  { name: "ai_packs", description: "Пакеты AI-лимита сверх месячного лимита тарифа: каталог (GET /api/bots/ai-packs). Лимит один общий, в рублях (1 ед. = 1 ₽): им платят чат с ИИ, ответы ботов и «Привлечь». offers — разовые пакеты [{sku, priceRub, units, tokens, approxAnswers}], periodOffers — те же на 1/3/12 мес. (months, priceRub — итог за период со скидкой, savingsRub — экономия, units/tokens — за МЕСЯЦ, начисляются помесячно) (ai_pack_1000 — 490 ед./490₽, ai_pack_5000 — 1990 ед./1990₽, ai_pack_20000 — 6990 ед./6990₽; sku прежние, размер пакета — units). Пользователю показывай «+N ₽ к AI-лимиту» или долю лимита тарифа, не токены и не «ответы». Баланс — aiPackTokensLeft из GET /api/bots/subscription: пакет работает только при активной платной подписке, списывается ПОСЛЕ месячного лимита тарифа, FIFO. Read-only; купить — ai_pack_purchase.", inputSchema: { type: "object", properties: {} } },
+  { name: "ai_packs", description: "Пакеты AI-лимита сверх месячного лимита тарифа: каталог (GET /api/bots/ai-packs). Лимит один общий, в рублях (1 ед. = 1 ₽): им платят чат с ИИ, ответы ботов и «Привлечь». offers — разовые пакеты [{sku, priceRub, units, tokens, approxAnswers}], periodOffers — те же на 1/3/12 мес. (months, priceRub — итог за период со скидкой, savingsRub — экономия, units/tokens — за МЕСЯЦ, начисляются помесячно) (ai_pack_1000 — 490₽ = +50% к месячному лимиту Старта, ai_pack_5000 — 1990₽ = +x2, ai_pack_20000 — 6990₽ = +x7; sku прежние; units/tokens/kopecks — внутренние, пользователю не называй: только проценты и множитель к Старту). Пользователю показывай limitVsStart («+50% к лимиту Старта», «+x2») и цену пакета в ₽, не токены, не единицы и не «ответы». Баланс — packLeftPercentOfMonthlyLimit (процент месячного лимита, из GET /api/bots/subscription): пакет работает только при активной платной подписке, списывается ПОСЛЕ месячного лимита тарифа, FIFO. Read-only; купить — ai_pack_purchase.", inputSchema: { type: "object", properties: {} } },
   { name: "ai_pack_purchase", description: "ЭТО ПЛАТЁЖ, не покупка напрямую. Купить пакет AI-лимита (POST /api/bots/ai-packs/purchase {sku, method}): тот же конвейер оплаты (ЮKassa/крипта), что у смены тарифа — ответ НЕ списывает деньги сам, а возвращает invoiceUrl, ссылку на оплату; пакет зачислится на баланс только после подтверждения платежа пользователем в браузере. sku — из ai_packs; method — \"card\" (по умолчанию), как у subscribe. Только по явной просьбе пользователя, с confirm:true.", inputSchema: { type: "object", properties: { sku: { type: "string", description: "sku из ai_packs, например ai_pack_5000" }, period: { type: "integer", enum: [1, 3, 12], description: "период, мес.: 1 (по умолчанию), 3 (скидка 10%) или 12 (скидка 20%) — токены начисляются каждый месяц, не сразу; можно вместо этого передать sku периода из periodOffers (ai_pack_5000_m3)" }, method: { type: "string", description: "card (по умолчанию) и т.п., как у subscribe" }, confirm: { type: "boolean" } }, required: ["sku", "confirm"] } },
   ...SHOP_B2B_TOOLS,
 ];
@@ -3575,9 +3575,20 @@ async function handleCall(params) {
         api("/api/bots/ai-packs"),
         api("/api/bots/subscription").catch(() => null),
       ]);
+      // Рубли/единицы лимита не отдаём: размер пакета - доля или множитель месячного лимита Старта (300 ед.)
+      const share = (o) => {
+        const { units, tokens, approxAnswers, kopecks, ...rest } = o;
+        const r = (Number(units) || 0) / 300;
+        return { ...rest, limitVsStart: r < 1 ? `+${Math.round(r * 100)}% к лимиту Старта` : `+x${Number(r.toFixed(1))} к лимиту Старта` };
+      };
+      const cleaned = skus && typeof skus === "object"
+        ? { ...skus, offers: (skus.offers || []).map(share), periodOffers: (skus.periodOffers || []).map(share) }
+        : skus;
+      if (cleaned && typeof cleaned === "object") { delete cleaned.remainingTokens; delete cleaned.remainingApproxAnswers; delete cleaned.remainingUnits; }
+      const limitTokens = Number(sub?.aiTokensLimit) || 0;
       return okResult({
-        skus,
-        balance: sub ? { aiPackAnswersLeft: sub.aiPackAnswersLeft, aiPackTokensLeft: sub.aiPackTokensLeft } : null,
+        skus: cleaned,
+        balance: sub ? { packLeftPercentOfMonthlyLimit: limitTokens > 0 ? Math.round(((Number(sub.aiPackTokensLeft) || 0) / limitTokens) * 100) : null } : null,
       });
     }
     case "ai_pack_purchase": {

@@ -360,7 +360,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `scenario_publish(scenarioId)` | опубликовать вебхук-сценарий (бот-сценарий — через `publish_graph`) |
 | `scenario_rotate_secret(scenarioId)` | выпустить новый секрет входа вебхук-сценария — старый сразу перестаёт приниматься |
 | `agent_api_key_create(agentId, name?)` / `agent_api_key_list(agentId)` / `agent_api_key_revoke(agentId, keyId, confirm:true)` | API-ключи публичного чата агента (`zagt_...`, секрет виден один раз) — для `POST /api/public/agents/{agentId}/chat` без основного токена |
-| `ai_packs()` | каталог пакетов AI-лимита сверх тарифа (1 ед. = 1 ₽, `units`) + текущий баланс (`aiPackTokensLeft`) |
+| `ai_packs()` | каталог пакетов AI-лимита сверх тарифа (размер — `limitVsStart`: доля или множитель месячного лимита Старта, рубли лимита не показываем) + остаток в процентах (`packLeftPercentOfMonthlyLimit`) |
 | `ai_pack_purchase(sku, method?, confirm:true)` | купить пакет — возвращает ссылку на оплату, деньги не списываются этим вызовом |
 
 ### Магазин (каталог)
