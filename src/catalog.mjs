@@ -15,10 +15,10 @@ import crypto from "node:crypto";
 export const CATALOG_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6000;
 /** Служебные инструменты MCP: каталог их никогда не перекрывает. */
-const RESERVED = new Set(["setup", "set_token"]);
+const RESERVED = new Set(["setup", "set_token", "account_add", "account_list", "account_remove"]);
 export const MAX_DESCRIPTION_BYTES = 2 * 1024;
 export const MAX_SCHEMA_BYTES = 8 * 1024;
-export const MAX_CATALOG_TOOLS = 300;
+export const MAX_CATALOG_TOOLS = 2000;
 const NAME_RX = /^[a-z][a-z0-9_]{2,63}$/;
 
 /** Валидная запись каталога: имя, описание, схема-объект. Остальное отбрасывается, а не ломает tools/list. */
@@ -58,7 +58,7 @@ export function mergeTools(staticTools, catalogTools) {
     }
     known.add(c.name);
     const t = { name: c.name, description: c.description, inputSchema: c.inputSchema };
-    if (c.requiresConfirmation === true) t.annotations = { destructiveHint: true };
+    if (c.requiresConfirmation === true || c.irreversible === true) t.annotations = { destructiveHint: true };
     out.push(t);
   }
   return out;
@@ -72,8 +72,9 @@ function isSafeBase(base) {
   } catch { return false; }
 }
 
-export function createCatalog({ base, headers, configDir, enabled = true, now = () => Date.now(), fetchImpl = fetch }) {
-  if (enabled && !isSafeBase(base)) {
+export function createCatalog({ base, headers, configDir, enabled = true, persist = true, trustedBase = false, now = () => Date.now(), fetchImpl = fetch }) {
+  // trustedBase: адрес бэкенда задан оператором (remote-режим, внутренняя сеть docker), а не пользователем.
+  if (enabled && !trustedBase && !isSafeBase(base)) {
     warnOnce("insecure-base", "каталог выключен: для не-localhost RETENSY_BASE_URL нужен https");
     enabled = false;
   }
@@ -84,7 +85,9 @@ export function createCatalog({ base, headers, configDir, enabled = true, now = 
     const tokenHash = crypto.createHash("sha256").update(secret).digest("hex").slice(0, 16);
     return path.join(configDir, `catalog-${hash(base)}-${tokenHash}.json`);
   };
-  let tools = enabled ? readCache(fileFor()) : [];
+  let tools = enabled && persist ? readCache(fileFor()) : [];
+  let lastStatus = 0; // HTTP-статус последней загрузки каталога (401 = токен отвергнут)
+  let scopes = null; // права токена, если сервер их отдаёт в каталоге (data.scopes)
   let fetchedAt = 0;
   let inflight = null;
   let signature = sig(tools);
@@ -97,13 +100,15 @@ export function createCatalog({ base, headers, configDir, enabled = true, now = 
       const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
       try {
         const res = await fetchImpl(`${base}/api/agent-tools/catalog`, { headers: headers(), signal: ctrl.signal });
+        lastStatus = res.status;
         if (!res.ok) return false;
         const data = await res.json();
         const next = Array.isArray(data?.tools) ? sanitize(data.tools) : null;
         if (!next) return false;
         fetchedAt = now();
         tools = next;
-        try {
+        scopes = Array.isArray(data?.scopes) ? data.scopes.filter((x) => typeof x === "string") : scopes;
+        if (persist) try {
           fs.mkdirSync(configDir, { recursive: true });
           const file = fileFor();
           fs.writeFileSync(file, JSON.stringify({ fetchedAt, tools }), { mode: 0o600 });
@@ -114,6 +119,7 @@ export function createCatalog({ base, headers, configDir, enabled = true, now = 
         signature = s;
         return changed;
       } catch {
+        lastStatus = 0;
         return false;
       } finally {
         clearTimeout(timer);
@@ -126,6 +132,9 @@ export function createCatalog({ base, headers, configDir, enabled = true, now = 
   return {
     tools: () => (enabled ? tools : []),
     has: (name) => enabled && tools.some((t) => t.name === name),
+    scopes: () => scopes,
+    status: () => lastStatus,
+    fetchedAt: () => fetchedAt,
     stale: () => enabled && now() - fetchedAt > CATALOG_TTL_MS,
     refresh,
   };
@@ -150,14 +159,44 @@ function hash(s) {
   return h.toString(16).padStart(8, "0");
 }
 
-/** Ответ invoke → результат MCP. 409 needsConfirmation — не ошибка сервиса, а просьба спросить человека. */
+/** Что изменится: summary.text от сервера (diff узлов/блоков, получатели), иначе общий message. Обрезается до ~300 символов. */
+export const SUMMARY_MAX = 300;
+function changeSummary(data) {
+  const sum = data?.step?.confirm?.summary;
+  if (!sum || typeof sum !== "object") return "";
+  const parts = [];
+  if (typeof sum.text === "string" && sum.text) parts.push(sum.text.replace(/\s+/g, " ").trim());
+  if (typeof sum.recipients === "number" && !/получател/i.test(parts.join(" "))) parts.push(`Получателей: ${sum.recipients}.`);
+  if (sum.irreversible === true && !/необратим/i.test(parts.join(" "))) parts.push("Необратимо.");
+  const out = parts.join(" ");
+  return out.length > SUMMARY_MAX ? out.slice(0, SUMMARY_MAX - 1) + "…" : out;
+}
+
+/**
+ * Ответ invoke -> результат MCP. 409 needsConfirmation - не ошибка сервиса, а просьба спросить человека.
+ * Формат: строка «что будет сделано» (с цифрами) + строка инструкции с токеном. Без повторов message/summary.
+ */
 export function confirmationText(data) {
   if (data && typeof data === "object" && data.needsConfirmation === true) {
+    const what = changeSummary(data);
+    const token = typeof data.confirmToken === "string" ? data.confirmToken : "";
+    const ttl = Number.isFinite(data.ttlMinutes) ? data.ttlMinutes : 5;
+    const reissue = data.reissueReason ? reissueLine(data.reissueReason) : "";
     const msg = typeof data.message === "string" ? data.message : "";
-    if (typeof data.confirmToken === "string" && data.confirmToken) {
-      return `⚠️ Нужно подтверждение пользователя. ${msg} Опиши пользователю, что именно будет сделано, получи его явное согласие и повтори вызов с ТЕМИ ЖЕ аргументами плюс confirmToken: "${data.confirmToken}" (токен привязан к этим аргументам и действует 5 минут).`.trim();
-    }
-    return `⚠️ Нужно подтверждение пользователя. ${msg}`.trim();
+    const head = `⚠️ Нужно подтверждение пользователя.${reissue ? ` ${reissue}` : ""} ${what || msg}`.replace(/\s+/g, " ").trim();
+    if (token) return `${head}\nСпроси пользователя; после явного «да» повтори тот же вызов с confirmToken="${token}" (${ttl} мин, один раз).`;
+    return head;
   }
   return null;
+}
+
+function reissueLine(reason) {
+  switch (reason) {
+    case "expired_same": return "Прежний токен истёк, выдан новый; описание не менялось.";
+    case "expired_changed": return "Прежний токен истёк, описание изменилось: покажи новое.";
+    case "used": return "Токен уже использован, повторно ничего не запускалось: сверь результат.";
+    case "changed": return "Аргументы или данные изменились, выдан новый токен.";
+    case "unverifiable": return "Данные для сводки не прочитались, выдан новый токен.";
+    default: return "Токен не распознан, выдан новый.";
+  }
 }

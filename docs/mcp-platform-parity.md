@@ -22,6 +22,7 @@ PAT, инструмента нет; **PAT** — путь закрыт для т�
 | Боты: дополнительные Telegram-боты (мультиканальность) | `GET/POST /api/bots/{botId}/channels`, `DELETE /{botId}/channels/{channelId}` (ChannelController:37/47/60) | `bot_channel_list`, `bot_channel_add`, `bot_channel_delete` (новые, удаление — `confirm:true`) | есть |
 | Боты: совладельцы, приглашения, передача | BotCollaboratorController | — | PAT (закрыто намеренно, `isSharingPath`) |
 | Настройки виджета | `GET/PUT /api/bots/web/{id}/settings` | `web_widget_settings` | есть |
+| ИИ-консультант на сайте | `GET/PUT /api/bots/ai-widget/site/{id}`, `POST /api/bots/ai-widget` | `ai_widget_get`, `ai_widget_enable`, `ai_widget_external` | есть |
 | Графы/сценарии бота: CRUD, публикация, активный | TgGraphController | `list_graphs`, `get_graph`, `create_graph`, `update_graph`, `patch_graph`, `edit_graph_live`, `publish_graph` (+`secondary`), `unpublish_graph`, `rename_graph`, `clone_graph`, `copy_graph`, `delete_graph`, `set_active_graph`, `import_funnel` | есть |
 | Графы: история версий, сравнение, откат | `GET /api/bots/graphs/{id}/versions[/{n}[/compare]]`, `POST .../versions/{n}/rollback` (GraphVersionController) | `graph_versions_list`, `graph_version_rollback` (новые; снимок целиком и «сохранить версию» — только в редакторе) | есть |
 | Графы: шаблоны | `GET /api/bots/graph-templates`, `POST /{botId}/graphs/from-template` | `list_templates`, `create_graph_from_template` | есть |
@@ -64,7 +65,6 @@ PAT, инструмента нет; **PAT** — путь закрыт для т�
 | Каналы/группы бота, посты | `GET /api/bots/{botId}/linked-chats` (BotLinkedChatController:37), `POST /linked-chats/{chatId}/post` | `list_channels`, `channel_post` | есть: добавить/убрать группу — нет в платформе (бот попадает в список сам, когда его добавляют админом в Telegram) |
 | Стартовые ссылки | `GET/POST /api/bots/{botId}/links` (BotStartLinkController:40/46), `DELETE /api/bots/links/{id}` (:59) | `list_links`, `link_create`, `link_delete` (новые; удаление — `confirm:true`) | есть (переименование — нет в платформе) |
 | Файлы (медиа) | `/api/bots/media` | `upload_file`, `list_files`, `delete_file` | есть |
-| Статьи блога | `/api/articles/**` | `article_list`, `article_get`, `article_publish`, `article_update` | есть |
 | Бронирование: календари, слоты, брони, отмена | `/api/bots/booking/calendars[/{id}[/slots\|/bookings[/{bookingId}/cancel]]]` (BookingController) | `booking_calendar_list`, `booking_calendar_get`, `booking_calendar_create`, `booking_calendar_update`, `booking_calendar_delete`, `booking_slots`, `booking_list`, `booking_create`, `booking_cancel` | есть |
 | Платежи: приём оплат в сценарии | узлы графа + подключения касс (`connect_integration`), входящие — `/api/yookassa/owner/{id}` | графовые инструменты, `connect_integration` | есть (через граф) |
 | Платежи: тариф и баланс конструктора | BotBuilderSubscriptionController (`/api/bots/plans`, `/subscription`, `/billing/topup`) | — (402 отдаёт ссылку на страницу тарифа) | нет, и не нужно: оплата — только в кабинете |

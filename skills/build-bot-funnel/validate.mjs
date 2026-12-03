@@ -67,7 +67,8 @@ const COND_OPS = {
 
 // ACTIONS: допустимые kind (зеркало GraphValidator.KNOWN_ACTION_KINDS)
 const ACTION_KINDS = new Set([
-  "add_tag", "remove_tag", "set_field", "stop_bot", "delete_step_message",
+  "add_tag", "remove_tag", "set_field", "stop_bot", "delete_step_message", "react", "chat_action", "send_dice",
+  "biz_read", "biz_delete", "biz_profile", "send_checklist", "biz_stars", "biz_gifts", "biz_story",
   "subscribe", "unsubscribe", "autoflow_add", "autoflow_remove",
   "subscriber_webhook", "external_request", "notify",
   "subscriber_email", "agent_chat", "cancel_payment_subscription", "issue_invoice", "issue_stars_invoice",
@@ -172,6 +173,14 @@ for (const n of nodes) {
           .map((m) => m[1].toLowerCase()).filter((tag) => !HTML_OK_TAGS.has(tag));
         if (bad.length) errors.push(`HTML_NOT_SAFE: ${who} — неразрешённые теги: ${[...new Set(bad)].join(", ")}. Разрешено: ${[...HTML_OK_TAGS].join(",")}.`);
       }
+      // Bot API 10.4: временный ответ на кнопку в группе; виджет-опрос
+      if (c.ephemeral === true && c.awaitReply === true) errors.push(`EPHEMERAL_NO_QUESTION: ${who} — ephemeral нельзя совмещать с awaitReply.`);
+      if (c.widget && typeof c.widget === "object") {
+        const opts = Array.isArray(c.widget.options) ? c.widget.options : [];
+        if (opts.length < 2 || opts.length > 6) errors.push(`WIDGET_OPTIONS: ${who} — в widget.options нужно от 2 до 6 вариантов.`);
+        if (opts.some((o) => !String(o || "").trim() || Buffer.byteLength(String(o), "utf8") > 60)) errors.push(`WIDGET_OPTION_LONG: ${who} — вариант виджета пуст или длиннее 60 байт (около 30 русских букв).`);
+        if (c.awaitReply !== true) errors.push(`WIDGET_NO_SAVE_TO: ${who} — виджет требует awaitReply:true и saveTo.`);
+      }
       // режим «Вопрос»
       if (c.awaitReply === true) {
         if (!c.saveTo || !VAR_RE.test(c.saveTo)) errors.push(`SEND_BAD_SAVE_TO: ${who} — awaitReply требует saveTo ∈ [a-z_][a-z0-9_]{0,63}.`);
@@ -210,6 +219,8 @@ for (const n of nodes) {
       break;
     case "TRIGGER_COMMAND":
       if (blank(c.command)) errors.push(`${who}: нужен command.`);
+      if (c.scope != null && !["any", "bot", "business"].includes(c.scope)) errors.push(`${who}: scope ∈ {any,bot,business}.`);
+      if (c.accounts != null && !Array.isArray(c.accounts)) errors.push(`${who}: accounts — массив id аккаунтов из tg_business_status.`);
       break;
     case "TRIGGER_CALLBACK":
       if (blank(c.value)) errors.push(`${who}: нужен value.`);
@@ -225,7 +236,8 @@ for (const n of nodes) {
         "edited_channel_post", "chat_member", "chat_join_request", "my_chat_member",
         "message_reaction", "message_reaction_count", "chat_boost", "removed_chat_boost",
         "poll", "poll_answer", "inline_query", "chosen_inline_result", "shipping_query",
-        "pre_checkout_query", "business_message", "edited_business_message", "deleted_business_messages"]);
+        "pre_checkout_query", "business_message", "edited_business_message", "deleted_business_messages",
+        "business_owner_message", "checklist_tasks_done", "checklist_tasks_added"]);
       const DEAD = new Set(["business_connection", "chat_shared", "users_shared", "write_access_allowed",
         "purchased_paid_media"]);
       const ev = String(c.event || "");
@@ -245,6 +257,11 @@ for (const n of nodes) {
       if (blank(c.siteId)) errors.push(`SITE_FORM_NO_SITE: ${who} — нужен siteId (id сайта из site_list).`);
       else if (!UUID_RE.test(String(c.siteId).trim())) errors.push(`SITE_FORM_NO_SITE: ${who} — siteId «${c.siteId}» не UUID сайта (site_list).`);
       if (c.formId != null && typeof c.formId !== "string") errors.push(`${who}: formId — строка (id формы из site_get) или пусто = любая форма.`);
+      break;
+    case "TRIGGER_ORDER_CREATED":
+    case "TRIGGER_ORDER_PAID":
+      if (c.channel != null && c.channel !== "" && !["site", "bot"].includes(c.channel)) errors.push(`${who}: channel ∈ {site,bot} или пусто.`);
+      if (!blank(c.siteId) && !UUID_RE.test(String(c.siteId).trim())) errors.push(`${who}: siteId — UUID сайта (site_list) или пусто = любой.`);
       break;
     case "TRIGGER_BOOKING": {
       const EVENTS = ["booked", "confirmed", "cancelled", "reminder", "after_visit"];
@@ -328,8 +345,21 @@ for (const n of nodes) {
     case "AI_CLASSIFY": {
       // Зеркало GraphValidator.validateAiClassify(): ИИ-разбор текста (classify / yesno / extract).
       const mode = c.mode;
-      if (!["classify", "yesno", "extract"].includes(mode)) {
-        errors.push(`AI_CLASSIFY_BAD_MODE: ${who} — mode ∈ {classify,yesno,extract}.`);
+      if (!["classify", "yesno", "extract", "route"].includes(mode)) {
+        errors.push(`AI_CLASSIFY_BAD_MODE: ${who} — mode ∈ {classify,yesno,extract,route}.`);
+        break;
+      }
+      if (mode === "route") {
+        // ИИ-развилка: метки #да #нет в logic, выход cat_<метка> на каждую + other.
+        const logic = String(c.logic || "");
+        if (logic.length > 1000) errors.push(`AI_ROUTE_LONG_LOGIC: ${who} — logic длиннее 1000 знаков.`);
+        if (!blank(c.saveTo) && !VAR_RE.test(String(c.saveTo))) errors.push(`AI_CLASSIFY_BAD_SAVE_TO: ${who} — saveTo ∈ [a-z_][a-z0-9_]{0,63}.`);
+        const raw = [...logic.matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => m[1].toLowerCase());
+        if (!raw.length) errors.push(`AI_ROUTE_NO_LABELS: ${who} — добавьте в logic хотя бы одну метку, например #да.`);
+        else {
+          if (new Set(raw).size < raw.length) errors.push(`AI_ROUTE_DUPLICATE_LABELS: ${who} — метки в logic должны быть уникальны.`);
+          if (new Set(raw).size > 10) errors.push(`AI_ROUTE_TOO_MANY_LABELS: ${who} — не больше 10 меток.`);
+        }
         break;
       }
       if (typeof c.instruction === "string" && c.instruction.length > 1000) errors.push(`AI_CLASSIFY_LONG_INSTRUCTION: ${who} — instruction длиннее 1000 знаков.`);
@@ -349,6 +379,21 @@ for (const n of nodes) {
       }
       break;
     }
+    case "SEND_POLL": {
+      // Зеркало GraphValidator.validateSendPoll (Java).
+      if (platform && platform !== "TELEGRAM") errors.push(`POLL_TELEGRAM_ONLY: ${who} — опрос есть только в Telegram.`);
+      const q = String(c.question || "");
+      if (blank(q)) errors.push(`POLL_NO_QUESTION: ${who} — пустой question.`);
+      else if (q.length > 300) errors.push(`POLL_QUESTION_TOO_LONG: ${who} — question до 300 символов.`);
+      const opts = Array.isArray(c.options) ? c.options : [];
+      if (opts.length < 1 || opts.length > 12 || opts.some(blank)) errors.push(`POLL_BAD_OPTIONS: ${who} — options: 1..12 непустых вариантов.`);
+      if (opts.some((o) => String(o || "").length > 100)) errors.push(`POLL_OPTION_TOO_LONG: ${who} — вариант до 100 символов.`);
+      if (c.quiz === true) {
+        const k = Number(c.correctOption);
+        if (!Number.isInteger(k) || k < 0 || k >= opts.length) errors.push(`POLL_QUIZ_NO_CORRECT: ${who} — у квиза correctOption = индекс верного варианта.`);
+      }
+      break;
+    }
     case "DELETE_MESSAGE": {
       // Зеркало GraphValidator.validateDeleteMessage (Java).
       if (!["NODE", "PREVIOUS", "USER_LAST", "NEXT"].includes(c.mode)) {
@@ -358,7 +403,7 @@ for (const n of nodes) {
       if (c.mode === "NODE") {
         const target = nodes.find((x) => x.id === c.nodeId);
         const SENDERS = ["SEND_MESSAGE", "SEND_PHOTO", "SEND_VIDEO", "SEND_DOCUMENT", "SEND_VOICE", "SEND_VIDEO_NOTE",
-          "SEND_MEDIA_GROUP", "ASK_QUESTION", "AI_REPLY", "PAYMENT_LINK", "YOOKASSA_PAYMENT", "ACTIONS"];
+          "SEND_MEDIA_GROUP", "ASK_QUESTION", "AI_REPLY", "PAYMENT_LINK", "YOOKASSA_PAYMENT", "ACTIONS", "SEND_POLL"];
         if (!target) errors.push(`DELETE_NODE_MISSING: ${who} — nodeId должен указывать на узел этого сценария.`);
         else if (!SENDERS.includes(target.type)) errors.push(`DELETE_NODE_NOT_SENDER: ${who} — узел nodeId ничего не отправляет.`);
       }
@@ -372,7 +417,7 @@ for (const n of nodes) {
       if (c.mode === "NEXT") {
         // Флаг «удалить следующее» живёт в одном прогоне: пауза (DELAY/SCHEDULE) до отправки его сжигает.
         const SENDERS_NEXT = ["SEND_MESSAGE", "SEND_PHOTO", "SEND_VIDEO", "SEND_DOCUMENT", "SEND_VOICE", "SEND_VIDEO_NOTE",
-          "SEND_MEDIA_GROUP", "ASK_QUESTION", "AI_REPLY", "PAYMENT_LINK", "YOOKASSA_PAYMENT", "ACTIONS"];
+          "SEND_MEDIA_GROUP", "ASK_QUESTION", "AI_REPLY", "PAYMENT_LINK", "YOOKASSA_PAYMENT", "ACTIONS", "SEND_POLL"];
         const out = {};
         for (const e of edges) (out[e.sourceNodeId] = out[e.sourceNodeId] || []).push(e.targetNodeId);
         const seen = new Set();
@@ -765,7 +810,7 @@ for (const n of nodes) if (!color[n.id]) dfs(n.id);
 // IG_ALLOWED_NODES: TRIGGER_IG_COMMENT, TRIGGER_IG_DM, TRIGGER_IG_STORY_REPLY,
 //   TRIGGER_IG_STORY_MENTION, SEND_MESSAGE, SEND_PHOTO, BRANCH, CONDITION,
 //   SET_VARIABLE, ADD_TAG, REMOVE_TAG, FORMULA, ASK_QUESTION, DELAY, END,
-//   SWITCH, STOP_AND_ERROR.
+//   SWITCH, STOP_AND_ERROR, RANDOM, RANDOM_TEXT.
 // IG_ALLOWED_INPUT_KINDS: TEXT, EMAIL, PHONE, NUMBER, CONTACT (CONTACT деградирует в ручной ввод номера — кнопки в IG нет).
 // IG_MAX_DELAY_SECONDS: 86400 (24 часа).
 // ============================================================
@@ -779,6 +824,7 @@ if (platform === "INSTAGRAM") {
     "ADD_TAG", "REMOVE_TAG", "FORMULA",
     "ASK_QUESTION", "DELAY", "END",
     "SWITCH", "STOP_AND_ERROR",
+    "RANDOM", "RANDOM_TEXT",
   ]);
   const IG_ALLOWED_INPUT_KINDS = new Set(["TEXT", "EMAIL", "PHONE", "NUMBER", "CONTACT"]);
   const IG_MAX_DELAY_SEC = 86400; // 24h messaging window
@@ -837,7 +883,7 @@ if (platform === "INSTAGRAM") {
     }
 
     // 4) «Ответ в комментарии» только в сценарии с триггером-комментарием
-    if ((type === "SEND_MESSAGE" || type === "SEND_PHOTO")
+    if ((type === "SEND_MESSAGE" || type === "SEND_PHOTO" || type === "RANDOM_TEXT")
         && String(c.igReplyChannel) === "comment" && !reachFromComment.has(n.id)) {
       errors.push(`IG_COMMENT_REPLY_NO_COMMENT_TRIGGER: ${who} — «Ответ в комментарии» доступен только если шаг запускается триггером «Комментарий»; выбери «Личное сообщение» (igReplyChannel:"dm") или подключи шаг к TRIGGER_IG_COMMENT`);
     }

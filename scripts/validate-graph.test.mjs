@@ -80,6 +80,9 @@ const bcb = run([trig, bcBad], [edge(trig, bcBad)]);
 for (const code of ["BROADCAST_BAD_DRAFT", "BROADCAST_BAD_SEGMENT", "BROADCAST_BAD_INTERVAL"]) check(`start_broadcast — ${code}`, bcb.out.includes(code));
 const bcOk = node("ACTIONS", { actions: [{ kind: "start_broadcast", draftId: randomUUID(), minIntervalHours: 24, idempotencyKey: "promo-{{var.id}}" }] });
 check("start_broadcast: корректное действие проходит", run([trig, bcOk], [edge(trig, bcOk)]).code === 0);
+const tgLive = node("ACTIONS", { actions: [{ kind: "chat_action", chatAction: "typing" }, { kind: "react", emoji: "🔥" }, { kind: "send_dice", emoji: "🎲", saveTo: "dice" }] });
+const tgLiveR = run([trig, tgLive], [edge(trig, tgLive)]);
+check("react/chat_action/send_dice — известные kind", tgLiveR.code === 0 && !/ACTION_UNKNOWN_KIND/.test(tgLiveR.out));
 const bkTrig = node("TRIGGER_BOOKING", { events: [] });
 const bkMsg = node("SEND_MESSAGE", { text: "Запись {{booking.label}}", cards: [{ type: "text", text: "Запись {{booking.label}}" }] });
 check("TRIGGER_BOOKING без событий — BOOKING_TRIGGER_NO_EVENTS", run([bkTrig, bkMsg], [edge(bkTrig, bkMsg)]).out.includes("BOOKING_TRIGGER_NO_EVENTS"));
@@ -160,6 +163,13 @@ const aiExtract = node("AI_CLASSIFY", { mode: "extract" });
 const aiExtractRun = run([trig, aiExtract], [edge(trig, aiExtract)]);
 check("AI_CLASSIFY: extract без field/saveTo", aiExtractRun.out.includes("AI_CLASSIFY_NO_FIELD") && aiExtractRun.out.includes("AI_CLASSIFY_NO_SAVE_TO"));
 check("AI_CLASSIFY: неизвестный mode — AI_CLASSIFY_BAD_MODE", run([trig, node("AI_CLASSIFY", { mode: "x" })], [edge(trig, node("END", {}))]).out.includes("AI_CLASSIFY_BAD_MODE"));
+// AI_CLASSIFY route: метки #да #нет в logic
+const routeOk = node("AI_CLASSIFY", { mode: "route", logic: "#да если клиент согласен, #нет если отказался" });
+check("AI_CLASSIFY route: корректная логика — без AI_ROUTE_*", !run([trig, routeOk], [edge(trig, routeOk)]).out.includes("AI_ROUTE_"));
+check("AI_CLASSIFY route: без меток — AI_ROUTE_NO_LABELS", run([trig, node("AI_CLASSIFY", { mode: "route", logic: "просто текст" })], [edge(trig, node("END", {}))]).out.includes("AI_ROUTE_NO_LABELS"));
+check("AI_CLASSIFY route: повтор метки — AI_ROUTE_DUPLICATE_LABELS", run([trig, node("AI_CLASSIFY", { mode: "route", logic: "#да или #да" })], [edge(trig, node("END", {}))]).out.includes("AI_ROUTE_DUPLICATE_LABELS"));
+const bizAct = node("ACTIONS", { actions: [{ kind: "biz_read" }, { kind: "biz_stars", op: "balance", saveTo: "stars" }] });
+check("ACTIONS: biz_* известны валидатору", !run([trig, bizAct], [edge(trig, bizAct)]).out.includes("ACTION_UNKNOWN_KIND"));
 // CONDITION TAG OLDER_THAN: нужен tagDays
 const tagAge = node("CONDITION", { match: "ALL", conditions: [{ kind: "TAG", op: "OLDER_THAN", value: "lead" }] });
 check("CONDITION TAG OLDER_THAN без tagDays — CONDITION_BAD_TAG_DAYS", run([trig, tagAge], [edge(trig, tagAge)]).out.includes("CONDITION_BAD_TAG_DAYS"));
@@ -214,6 +224,28 @@ const whBad = (cfg) => run([node("TRIGGER_WEBHOOK", cfg)], []).out;
 check("TRIGGER_WEBHOOK mappings: корректные без ошибок", !whBad({ mappings: [{ path: "$.data.email", saveTo: "email" }] }).includes("WEBHOOK_BAD_MAPPING"));
 check("TRIGGER_WEBHOOK mappings: path без $", whBad({ mappings: [{ path: "data.email", saveTo: "email" }] }).includes("WEBHOOK_BAD_MAPPING_PATH"));
 check("TRIGGER_WEBHOOK mappings: плохое saveTo", whBad({ mappings: [{ path: "$.a", saveTo: "Bad-Name" }] }).includes("WEBHOOK_BAD_MAPPING_SAVE_TO"));
+
+const sendBad = (cfg) => run([node("SEND_MESSAGE", { text: "Привет", ...cfg })], []).out;
+check("SEND_MESSAGE ephemeral + awaitReply отвергается", sendBad({ ephemeral: true, awaitReply: true, saveTo: "a" }).includes("EPHEMERAL_NO_QUESTION"));
+check("SEND_MESSAGE ephemeral сам по себе без ошибок", !sendBad({ ephemeral: true }).includes("EPHEMERAL_NO_QUESTION"));
+check("SEND_MESSAGE widget: мало вариантов", sendBad({ widget: { options: ["Да"] }, awaitReply: true, saveTo: "a" }).includes("WIDGET_OPTIONS"));
+check("SEND_MESSAGE widget: без awaitReply", sendBad({ widget: { options: ["Да", "Нет"] } }).includes("WIDGET_NO_SAVE_TO"));
+check("SEND_MESSAGE widget: корректный", !/WIDGET_/.test(sendBad({ widget: { options: ["Да", "Нет"] }, awaitReply: true, saveTo: "a" })));
+
+// --- Instagram: RANDOM_TEXT как ответ на комментарий, RANDOM ветки ---
+{
+  const t = node("TRIGGER_IG_COMMENT", { isRoot: true, keywords: "атом" });
+  const rt = node("RANDOM_TEXT", { texts: ["Отправил информацию в директ", "Написал вам в личку"], igReplyChannel: "comment" });
+  const rnd = node("RANDOM", { branches: [{ handle: "a", weight: 70 }, { handle: "b", weight: 30 }] });
+  const ea = node("END", {}), eb = node("END", {});
+  const r = run([t, rt, rnd, ea, eb], [edge(t, rt), edge(rt, rnd), edge(rnd, ea, "a"), edge(rnd, eb, "b")], "INSTAGRAM");
+  check("IG: RANDOM/RANDOM_TEXT разрешены", !r.out.includes("IG_NODE_UNSUPPORTED"));
+  check("IG: RANDOM_TEXT в комментарий от триггера-комментария ок", !r.out.includes("IG_COMMENT_REPLY_NO_COMMENT_TRIGGER"));
+  const d = node("TRIGGER_IG_DM", { isRoot: true });
+  const rt2 = node("RANDOM_TEXT", { texts: ["a", "b"], igReplyChannel: "comment" });
+  const r2 = run([d, rt2], [edge(d, rt2)], "INSTAGRAM");
+  check("IG: RANDOM_TEXT в комментарий без триггера-комментария — ошибка", r2.out.includes("IG_COMMENT_REPLY_NO_COMMENT_TRIGGER"));
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 if (failed) { console.error(`validate-graph: провалов ${failed}`); process.exit(1); }

@@ -64,8 +64,9 @@ check("web_widget_snippet → GET snippet", !!req("GET", "/api/bots/web/b1/snipp
 // BotHelp-миграция: inactive:true должен уйти в теле POST /api/bots, false — по умолчанию.
 const lastPost = (url) => seen.filter((s) => s.method === "POST" && s.url === url).at(-1);
 await call("create_bot", { platform: "TELEGRAM", token: "tg-token-1" });
-check("create_bot без inactive → inactive:false в теле", lastPost("/api/bots")?.body?.inactive === false
-  && lastPost("/api/bots")?.body?.token === "tg-token-1");
+const inv = (name) => seen.filter((s) => s.url === "/api/agent-tools/invoke" && s.body?.name === name).at(-1)?.body?.args;
+check("create_bot без inactive → invoke bot_connect {platform, token}", inv("bot_connect")?.token === "tg-token-1" && inv("bot_connect")?.platform === "TELEGRAM"
+  && !lastPost("/api/bots"));
 const inactiveResult = await call("create_bot", { platform: "TELEGRAM", token: "tg-token-2", inactive: true });
 check("create_bot inactive:true → уходит в теле POST /api/bots", lastPost("/api/bots")?.body?.inactive === true);
 check("create_bot inactive:true → ответ с подсказкой про bot_resume", /bot_resume/.test(textOf(inactiveResult)));
@@ -96,8 +97,40 @@ check("dialog_messages → GET messages", !!req("GET", `/api/bots/b1/users/${CHA
 const badChat = await call("bot_user_get", { botId: "b1", chatId: "../../admin" });
 check("chatId не число — ошибка до запроса", isErr(badChat) && !seen.some((s) => s.url.includes("admin")));
 await call("dialog_reply", { botId: "b1", chatId: CHAT, text: " Здравствуйте " });
-check("dialog_reply → POST {text}", req("POST", `/api/bots/b1/users/${CHAT}/messages`)?.body?.text === "Здравствуйте");
+check("dialog_reply → POST {text}", inv("dialog_reply")?.text === "Здравствуйте" && inv("dialog_reply")?.botId === "b1");
 check("dialog_reply пустой text — ошибка", isErr(await call("dialog_reply", { botId: "b1", chatId: CHAT, text: "" })));
+
+await call("quick_reply_list", {});
+check("quick_reply_list → GET", !!req("GET", "/api/bots/quick-replies"));
+await call("quick_reply_save", { title: " Цены ", text: " Прайс по ссылке " });
+check("quick_reply_save → POST {title,text} trimmed", seen.some((s) => s.method === "POST" && s.url === "/api/bots/quick-replies" && s.body?.title === "Цены" && s.body?.text === "Прайс по ссылке"));
+check("quick_reply_save пустой text — ошибка", isErr(await call("quick_reply_save", { title: "a", text: " " })));
+await call("quick_reply_delete", { id: "11111111-2222-4333-8444-555555555555" });
+check("quick_reply_delete → DELETE", !!req("DELETE", "/api/bots/quick-replies/11111111-2222-4333-8444-555555555555"));
+check("quick_reply_delete не-UUID — ошибка", isErr(await call("quick_reply_delete", { id: "../x" })));
+
+const B1 = "11111111-2222-4333-8444-555555555556";
+await call("dialog_assignees", { botId: B1 });
+check("dialog_assignees → GET", !!req("GET", `/api/bots/${B1}/assignees`));
+await call("dialog_assign", { botId: B1, chatId: CHAT, userId: "me" });
+check("dialog_assign → POST {userId}", seen.some((s) => s.method === "POST" && s.url === `/api/bots/${B1}/users/${CHAT}/assign` && s.body?.userId === "me"));
+await call("dialog_assign", { botId: B1, chatId: CHAT });
+check("dialog_assign без userId — снять (null)", seen.filter((s) => s.url === `/api/bots/${B1}/users/${CHAT}/assign`).at(-1)?.body?.userId === null);
+await call("dialog_recent", { mine: true });
+check("dialog_recent mine → ?mine=true", seen.some((s) => s.url.startsWith("/api/bots/dialogs/recent") && s.url.includes("mine=true")));
+
+await call("broadcast_follow_up", { broadcastId: B1 });
+check("broadcast_follow_up → POST follow-up", !!req("POST", `/api/bots/broadcasts/${B1}/follow-up`));
+check("broadcast_follow_up не-UUID — ошибка", isErr(await call("broadcast_follow_up", { broadcastId: "../x" })));
+const AB1 = "11111111-1111-4111-8111-111111111111";
+await call("broadcast_ab_results", { abId: AB1 });
+check("broadcast_ab_results → GET /ab/{id}", !!req("GET", `/api/bots/broadcasts/ab/${AB1}`));
+check("broadcast_ab_results не-UUID — ошибка", isErr(await call("broadcast_ab_results", { abId: "../x" })));
+await call("broadcast_ab_winner", { abId: AB1, variant: "b" });
+check("broadcast_ab_winner → POST winner {variant:B}", req("POST", `/api/bots/broadcasts/ab/${AB1}/winner`)?.body?.variant === "B");
+await call("broadcast_ab_winner", { abId: AB1, cancel: true });
+check("broadcast_ab_winner cancel → POST cancel", !!req("POST", `/api/bots/broadcasts/ab/${AB1}/cancel`));
+check("broadcast_ab_winner без variant — ошибка", isErr(await call("broadcast_ab_winner", { abId: AB1 })));
 
 const before = seen.length;
 const badIds = await call("update_graph", { graphId: "g1", nodes: [{ id: "n1", type: "TRIGGER_TEXT", config: {} }], edges: [] });

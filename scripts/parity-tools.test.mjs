@@ -62,6 +62,7 @@ let failed = 0;
 const check = (name, cond) => { console.log(`${cond ? "  ok " : "  FAIL"} ${name}`); if (!cond) failed++; };
 
 const B = "11111111-2222-4333-8444-555555555555";
+const invoked = (name, args) => seen.find((s) => s.method === "POST" && s.url === "/api/agent-tools/invoke" && s.body?.name === name && Object.entries(args).every(([k, v]) => s.body.args?.[k] === v));
 const none = (frag) => !seen.some((s) => s.url.includes(frag));
 
 await call("integration_calls", { connectionId: "c_1", ok: false, limit: 50 });
@@ -80,6 +81,10 @@ const S = "22222222-2222-4333-8444-555555555555", L = "33333333-2222-4333-8444-5
 await call("site_lead_status", { siteId: S, leadId: L, status: "in_progress" });
 check("site_lead_status → PATCH {status} в верхнем регистре", req("PATCH", `/api/bots/pages/${S}/leads/${L}`)?.body?.status === "IN_PROGRESS");
 check("site_lead_status неизвестный статус — ошибка", isErr(await call("site_lead_status", { siteId: S, leadId: L, status: "WON" })));
+await call("site_lead_status", { siteId: S, leadId: L, nextAction: "перезвонить в пн", rejectReason: "" });
+const lastPatch = seen.filter((x) => x.method === "PATCH" && x.url === `/api/bots/pages/${S}/leads/${L}`).at(-1);
+check("site_lead_status nextAction/rejectReason без статуса → PATCH", lastPatch?.body?.nextAction === "перезвонить в пн" && lastPatch?.body?.rejectReason === "" && lastPatch?.body?.status === undefined);
+check("site_lead_status без полей — ошибка", isErr(await call("site_lead_status", { siteId: S, leadId: L })));
 await call("site_leads", { siteId: S, status: "done" });
 check("site_leads status → ?status=DONE", !!req("GET", `/api/bots/pages/${S}/leads?status=DONE`));
 
@@ -115,7 +120,7 @@ const taken = await call("booking_create", { calendarId: C, slotAt: "2026-10-12T
 check("booking_create 409 → «уже занят»", isErr(taken) && /занят/.test(textOf(taken)));
 check("booking_create slotAt без зоны — ошибка", isErr(await call("booking_create", { calendarId: C, slotAt: "2026-10-12T15:00" })));
 await call("booking_cancel", { calendarId: C, bookingId: K });
-check("booking_cancel → POST cancel", !!req("POST", `${calPath}/bookings/${K}/cancel`));
+check("booking_cancel → invoke booking_cancel", !!invoked("booking_cancel", { calendarId: C, bookingId: K }));
 
 await call("integration_update", { connectionId: "c_1", title: " CRM ", creds: { apiKey: 123 } });
 const upd = req("PUT", "/api/bots/integrations/c_1")?.body;
@@ -143,9 +148,9 @@ await call("scenario_runs", { graphId: B, page: 0, size: 20 });
 check("scenario_runs → GET /graphs/{id}/runs?page&size", !!req("GET", `/api/bots/graphs/${B}/runs?page=0&size=20`));
 check("scenario_runs graphId не UUID — ошибка до запроса", isErr(await call("scenario_runs", { graphId: "g1" })) && none("/graphs/g1/"));
 const noConfirm = await call("bot_delete", { botId: B });
-check("bot_delete без confirm — ошибка до запроса", isErr(noConfirm) && !req("DELETE", `/api/bots/${B}`));
-await call("bot_delete", { botId: B, confirm: true });
-check("bot_delete confirm:true → DELETE", !!req("DELETE", `/api/bots/${B}`));
+check("bot_delete → invoke bot_delete (подтверждение решает сервер), прямого DELETE нет", !isErr(noConfirm) && !!invoked("bot_delete", { botId: B }) && !req("DELETE", `/api/bots/${B}`));
+await call("bot_delete", { botId: B, confirmToken: "t1" });
+check("bot_delete: confirmToken клиента на сервер не уходит", seen.some((s) => s.url === "/api/agent-tools/invoke" && s.body?.name === "bot_delete") && !seen.some((s) => s.body?.args?.confirmToken));
 
 child.kill(); srv.close();
 if (failed) { console.error(`parity-tools: провалов ${failed}`); process.exit(1); }

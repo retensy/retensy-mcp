@@ -48,7 +48,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 
 ---
 
-- 🤖 **Сценарии ботов**: `list_bots`, `list_graphs`, `list_channels`, `get_graph`, `create_graph`, `update_graph`, `edit_graph_live`, `patch_graph`, `dry_run`, `publish_graph`, `unpublish_graph`, `import_funnel`, `list_templates`, `create_graph_from_template`, `clone_graph`, `copy_graph`, `rename_graph`, `set_active_graph`, `delete_graph`, `upload_file`, `list_files`, `delete_file`, `graph_analytics`, `list_bot_users`, `list_links` (+ `setup`/`set_token`).
+- 🤖 **Сценарии ботов**: `list_bots`, `list_graphs`, `list_channels`, `get_graph`, `create_graph`, `update_graph`, `edit_graph_live`, `patch_graph`, `dry_run`, `publish_graph`, `unpublish_graph`, `import_funnel`, `list_templates`, `create_graph_from_template`, `clone_graph`, `copy_graph`, `rename_graph`, `set_active_graph`, `delete_graph`, `upload_file`, `list_files`, `storage_usage`, `delete_file`, `graph_analytics`, `list_bot_users`, `list_links` (+ `setup`/`set_token`).
 - 🔌 **Боты и сервисы**: `create_bot` (Telegram/MAX по токену), `bot_stop`/`bot_resume`, `connect_integration`/`disconnect_integration` (amoCRM, Битрикс24, GetCourse, Я.Метрика, ЮKassa; Google Таблицы — ссылкой на вход Google; креды хранятся зашифрованными и не возвращаются), `integration_catalog`/`integration_status`/`integration_test` (каталог Integration Core и живая проверка подключения), `integration_ingress_url` (URL ингресса «Внешних событий» — Tilda, JivoSite, WooCommerce, amoCRM, Битрикс24, GetCourse, CloudPayments, Robokassa, Т-Банк, Prodamus — для `TRIGGER_WEBHOOK`), `channel_post` (пост в канал Telegram/MAX).
 - 📣 **Рассылки**: `broadcast_preview` (оценка охвата до отправки), `broadcast_send` (сейчас или по расписанию, сразу по нескольким ботам; сообщения или запуск сценария; полный фильтр аудитории `audienceFilter` или сохранённый сегмент `segmentId`, дедуп `dedup`, распределённый запуск `stagger` по ботам, `localTime` - в HH:mm по часам каждого подписчика), `broadcast_test` (тест себе), `audience_segments` (сохранённые сегменты), `bot_delivery_window` (тихие часы бота), `broadcast_list`/`broadcast_get`/`broadcast_cancel`, повторяющиеся (`broadcast_recurring`), черновики (`broadcast_drafts`, `broadcast_duplicate`), мульти-бот группы (`broadcast_group` — preview/list/get/pause/resume/cancel) + скилл `send-broadcast`.
 - 👥 **Аудитория подписчиков**: `audience_search`/`audience_fields` — кросс-бот поиск и фильтр (теги, даты, статус, условия по переменным), `audience_tag_edit`/`audience_variable_edit` — массовое редактирование тегов/переменных, `audience_export` — потоковая выгрузка выборки в CSV/XLSX, `dialog_search` — поиск по «Диалогам» (включая текст сообщений).
@@ -56,7 +56,6 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 - 📅 **Запись на слоты**: `booking_calendar_*` (буферы до/после брони, горизонт записи, типы встреч своей длительности, форма клиента, публичная страница `/book/<slug>`), `booking_confirm`/`booking_reject` — ручное подтверждение брони (`confirmationMode:"MANUAL"`).
 - 📰 **Публикации и VK**: `publications_usage` — месячная квота (общая для Telegram/MAX/Instagram/VK), `vk_status`/`vk_connect`/`vk_disconnect`/`vk_post` — подключение VK-сообщества токеном и публикация на стену.
 - 🔗 **Ссылка вместо отказа**: что нельзя сделать через API (вход через Google/Instagram, оплата тарифа, вход в аккаунт) — инструмент возвращает прямую ссылку и одну строку, что сделать.
-- 📝 **Статьи блога** (тот же токен `zmcp_…`): `article_publish`, `article_update`, `article_list`, `article_get` — публикация статей в Markdown (как README на GitHub) в раздел **/articles**.
 - 🧠 **ИИ-агенты и база знаний**: `agent_list`/`agent_get`/`agent_create`/`agent_update`/`agent_publish`/`agent_health`/`agent_test_chat`/`agent_unanswered`/`agent_tests_run`/`agent_tests_list`, `agent_tool_calls`, `kb_docs`/`kb_add_qa`/`kb_add_text`/`kb_add_site`/`kb_reindex` — настройка ИИ-агента и его базы знаний (раздел «ИИ-агенты»).
 - 📎 **Медиа**: `upload_file` грузит фото/видео/документы в библиотеку **/bots/files** (до 50 МБ) и возвращает публичный URL — его вставляешь в медиа-карточку сценария.
 - 🌐 **Сайты из блоков** (раздел «Страницы»): создание, правка операциями (блоки, Zero-блок со свободной вёрсткой, код блока, папки страниц, дизайны, шаблоны из библиотеки), публикация и откат, свои домены, заявки из форм и куда их доставлять — инструменты `site_*` + скилл `build-site`.
@@ -136,7 +135,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 |---|---|---|
 | `read` | любое чтение: списки, карточки, аналитика, превью, поиск, `dry_run`. **Включает персональные данные**: подписчики, переписка в диалогах, заявки с сайтов и их файлы | `list_bots`, `get_graph`, `site_leads`, `dialog_messages`, `broadcast_preview` |
 | `write:bots` | создание и изменение ботов, сценариев, цепочек, интеграций, ИИ-агентов, базы знаний, черновиков рассылок. Правка опубликованного сценария сразу меняет ответы бота подписчикам; можно сменить ключи и вебхуки интеграций; `agent_test_chat` и `agent_tests_run` тратят ИИ-бюджет, `integration_test` ходит во внешний сервис | `create_graph`, `publish_graph`, `chain_update`, `connect_integration`, `agent_test_chat` |
-| `write:sites` | сайты, лиды, VK-лендинги, статьи | `site_create`, `site_edit`, `site_publish`, `vk_landing_update`, `article_publish` |
+| `write:sites` | сайты, лиды, VK-лендинги | `site_create`, `site_edit`, `site_publish`, `vk_landing_update`, `article_publish` |
 | `crm` | теги/переменные подписчиков, импорт, передача диалога оператору, записи. `booking_confirm`/`booking_reject` отправляют клиенту сообщение | `audience_tag_edit`, `bot_users_import`, `dialog_handoff`, `booking_create` |
 | `broadcast` | всё, что доходит до живых людей без участия человека: рассылки, ответы, посты, а также **включённая цепочка без согласования постов** (approvalMode `NONE`/`AI_ONLY`) и **публикация/правка/активация сценария с `TRIGGER_SCHEDULE`** | `broadcast_send`, `dialog_reply`, `channel_post`, `vk_post`, `chain_approve`, `chain_enable` (без согласования) |
 | `billing` | деньги и ключи, которые тратят бюджет | `ai_pack_purchase`, `agent_api_key_create` |
@@ -184,9 +183,12 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 |---|---|
 | `setup` | статус авторизации + пошаговая инструкция подключения |
 | `set_token` | сохранить присланный токен `zmcp_…` (без env/рестарта) |
+| `account_add(name, token)` / `account_list` / `account_remove(name)` | несколько аккаунтов: токены хранятся под именами в `~/.retensy-bot-graph/accounts.json`; аргумент `retensyAccount: "<имя>"` в любом инструменте выполняет этот вызов под нужным аккаунтом, не меняя аккаунт по умолчанию |
 | `list_bots` | список ботов (`pausedReason: TOKEN_CONFLICT` / `pausedChannels` — бот или канал на паузе из-за вебхука другого сервиса на том же токене; `conflictWarning: TOKEN_CONFLICT_POLLING` — токен опрашивает кто-то ещё, бот работает, но теряет сообщения) |
 | `create_bot(platform, token?, name?)` | подключить бота Telegram/MAX по токену; `WEB` — чат-виджет для сайта без токена → botId, key, snippet (Instagram → ссылка на кабинет `/bots/instagram`, вход через Instagram) |
 | `web_widget_snippet(botId)` | код вставки чат-виджета на сайт |
+| `ai_widget_get(siteId)` / `ai_widget_enable(siteId, enabled, agentId?, template?, shopAnswers?, position?, accentColor?, greeting?)` | чат с ИИ-агентом на сайте Retensy одним действием; shopAnswers — ответы по живому каталогу и корзина; потом `site_publish` |
+| `ai_widget_external(enabled, agentId?, template?, shopAnswers?, …)` | то же для внешнего сайта: возвращает snippet для вставки |
 | `bot_stop(botId)` / `bot_resume(botId)` | остановить / запустить бота |
 | `list_graphs(botId)` | графы (сценарии) бота |
 | `list_channels(botId)` | каналы/группы, подключённые к боту (chatId для условия SUBSCRIBED) |
@@ -217,26 +219,28 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `delete_graph(graphId)` | удалить граф (активный — нельзя, 409) |
 | `upload_file(path\|url)` | загрузить файл в /bots/files → публичный `url` для медиа-карточки |
 | `list_files()` | файлы библиотеки /bots/files + использовано/лимит байт |
+| `storage_usage()` | хранилище аккаунта по разделам (магазин/сайты/боты), предупреждение о переполнении и пропущенных при импорте фото |
 | `delete_file(id)` | удалить файл из /bots/files |
 | `graph_analytics(graphId)` | прохождение сценария по узлам (где отваливается воронка) |
 | `list_bot_users(botId)` | подписчики/лиды бота (постранично, поиск `query`) |
 | `list_links(botId)` | стартовые трекинговые ссылки бота с UTM |
 | `site_list()` | сайты пользователя (id, mode, url, publishedRevision, status — `BLOCKED` у заблокированных модерацией, blockedReason) |
-| `site_create(title, slug?, template?)` | новый сайт из блоков → `id`; `template` (`starter`/`blank`/`mini-landing`) — сразу черновик из шаблона; число сайтов ограничено тарифом — сверх лимита HTTP 402 с причиной и ссылкой на смену тарифа |
-| `site_get(siteId, saveToFile?)` | модель сайта (`revision`, `draft`, `versions[]` публикаций) |
-| `site_schema()` | JSON Schema модели и операций — читать перед правкой |
-| `site_edit(siteId, ops[]?, revision?, init?)` | правка операциями (`init`: `starter`/`blank`/`mini-landing`; только `init` — черновик из шаблона), всё или ничего: страницы и папки, блоки, Zero-элементы, код блока (`get/set/add_block_code`), дизайны и их кадры, шаблоны (`add_template`), тема, попапы; пиксели аналитики (GA4/GTM/Meta/VK/Яндекс.Метрика) — тоже сюда, `set_settings {analytics: {...}}` (отдельного инструмента нет — те же `settings.analytics` модели сайта, валидируются форматом id на сервере) |
+| `site_create(title, slug?, template?)` | новый сайт из блоков → `id`; `template` (`starter`/`blank`/`mini-landing`/`shop-starter`) — сразу черновик из шаблона; число сайтов ограничено тарифом — сверх лимита HTTP 402 с причиной и ссылкой на смену тарифа |
+| `site_get(siteId, saveToFile?)` | модель сайта (`revision`, `draft`, `versions[]` публикаций), статус: `unpublishedChanges`, `autoPublish`, `customDomainAllowed`, `domain` |
+| `site_schema(full?)` | компактный справочник модели и операций (~10 КБ); `full:true` — полная JSON Schema — читать перед правкой |
+| `site_edit(siteId, ops[]?, revision?, init?, reset?)` | правка операциями (`init`: `starter`/`blank`/`mini-landing`/`shop-starter`; только `init` — черновик из шаблона; `reset:true` с `init` и `revision` — пересобрать черновик из шаблона, деструктивно), всё или ничего: страницы и папки, блоки, Zero-элементы, код блока (`get/set/add_block_code`), дизайны и их кадры, шаблоны (`add_template`), тема, попапы, стиль витрины (`apply_shop_style`: market|build|fashion|food|beauty|tech|mp|clean|boutique; `theme.shop.header`/`headerM` = логотип и название в шапке); пиксели аналитики (GA4/GTM/Meta/VK/Яндекс.Метрика) — тоже сюда, `set_settings {analytics: {...}}` (отдельного инструмента нет — те же `settings.analytics` модели сайта, валидируются форматом id на сервере) |
 | `site_templates(category?, full?)` | библиотека шаблонов блоков для `add_template` |
-| `site_publish(siteId)` | опубликовать черновик → `url` |
+| `publish_check(siteId)` | проверка перед публикацией сайта и магазина (ничего не меняет): `errors` блокируют (пустые блоки, одинаковые заглушки, битые ссылки), `warnings` нет (нет связи в шапке, Title > 65 / Description > 160 или пустые, повторы Title, фиксированная ширина шире 360 px, плашка платформы); `path`/`pageId`/`blockId` для `site_edit` |
+| `site_publish(siteId, force?)` | опубликовать черновик → `url`, `check` (предупреждения). Сначала проверка: при `errors` ответ 422 и публикации нет; `force:true` публикует всё равно, только владелец и только по его прямой просьбе |
 | `site_rollback(siteId, revision)` | вернуть прошлую публикацию |
 | `site_upload_asset(siteId, path\|url)` | картинка/видео в сайт → `assets/…` |
-| `site_domains(siteId, action, host?, withWww?, domainId?)` | свои домены: list / add / check / remove (число — по тарифу) |
+| `site_domains(siteId, action, host?, withWww?, domainId?)` | свои домены: list / add / mirror (301 на основной домен, с путём и query) / check / remove (число — по тарифу) |
 | `site_leads(siteId, page?, size?)` | заявки из форм (поля, UTM, статус доставки) |
 | `site_lead_settings(siteId, settings?)` | куда доставлять заявки: бот уведомлений, почта, вебхук, вебхук-сценарий, amoCRM, «Интеграция» (`coreDelivery {connectionId, kind, params}` из `coreConnections`) |
 | `broadcast_list(botId?, group?, page?, size?)` | рассылки + счётчики разделов (черновики/запланированные/отправленные/повторы) |
 | `broadcast_get(broadcastId)` | рассылка целиком: статус, счётчики, сообщения, причины ошибок |
-| `broadcast_preview(botIds, tagsAll?, tagsNone?, audienceFilter?, segmentId?)` | оценка охвата: сколько подписчиков получат рассылку |
-| `broadcast_send(name, botIds, messages \| graphId, tagsAll?/tagsNone? или audienceFilter?, scheduledAt?, draftId?, segmentId?, localTime?, dedup?, stagger?)` | отправить сейчас / запланировать; по нескольким ботам; или запуск сценария; `dedup`/`stagger` → мульти-бот группа (`broadcast_group`) вместо прямых рассылок |
+| `broadcast_preview(botIds, tagsAll?, tagsNone?, audienceFilter?, segmentId?)` | оценка охвата: сколько подписчиков получат рассылку; `blockedExcluded` - сколько заблокировали бота и в охват не входят |
+| `broadcast_send(name, botIds, messages \| graphId, tagsAll?/tagsNone? или audienceFilter?, scheduledAt?, draftId?, segmentId?, localTime?, dedup?, stagger?)` | отправить сейчас / запланировать; по нескольким ботам; или запуск сценария; `dedup`/`stagger` → мульти-бот группа (`broadcast_group`) вместо прямых рассылок; `scheduledAt` задаёт старт и группы. **Без confirmToken**: первый корректный вызов сразу создаёт рассылку, поэтому до вызова покажи человеку получателей, текст и время старта из `broadcast_group preview` и получи явное согласие |
 | `audience_segments(action, botId, …)` | сохранённые сегменты аудитории: list / create {name, audienceFilter} / delete {segmentId}; дальше `segmentId` в `broadcast_send`/`broadcast_preview` |
 | `bot_access(botId, action, …)` | закрытый бот и список доступа: get / settings {privateBot, deniedMessage} / add {items[{kind TG_ID\|USERNAME\|PHONE, value, note?}] или text} / remove {entryId} / clear {confirm:true}; проверка в сценарии - узел `ACCESS_GATE` |
 | `preset_list(botId?)` / `preset_save(name, nodeType, config, presetId?, botId?)` / `preset_delete(presetId)` | пресеты блоков (аккаунт или бот). Секретные заголовки хранятся зашифрованно и приходят ссылками `preset-secret:<id>:<Header>` - их подставляют в `headersJson` узла, открытым текстом секреты не выводятся |
@@ -249,10 +253,6 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `broadcast_drafts(action, …)` | черновики: list / get / create / update / delete |
 | `broadcast_duplicate(broadcastId` или `draftId)` | копия рассылки или черновика — новый черновик «… (копия)» |
 | `broadcast_group(action, …)` | мульти-бот группа с дедупом/распределённым запуском: `preview` (read-only оценка) / `list` / `get` / `pause` / `resume` / `cancel` (каскадом на уже запущенные боты) |
-| `article_list()` | свои статьи блога (id, slug, title, просмотры) |
-| `article_get(slug)` | статья по slug (Markdown content, excerpt, обложка) |
-| `article_publish(content, title?, cover?, excerpt?)` | новая статья (Markdown; title из `# ...`, если не задан; обложка из `cover`-URL или 1-й картинки → OG; `excerpt` явно или авто) → id, slug, URL |
-| `article_update(id, content, title?)` | обновить свою статью по id |
 | `agent_list()` | список ИИ-агентов (id, имя, статус) |
 | `agent_get(agentId)` | настройки агента: язык, тон, длина/формат ответа, инструкции, темы, `kbId` базы знаний, статус |
 | `agent_create(name?, description?)` | создать агента; вместе с ним создаётся база знаний (`kbId` в ответе) |
@@ -275,6 +275,12 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `bot_user_get(botId, chatId)` | карточка подписчика: теги, переменные, ai_summary |
 | `bot_user_runs(botId, chatId)` | журнал запусков с шагами — проверка, что сценарий реально выполнил действия (CRM, уведомление, HTTP) |
 | `dialog_messages(botId, chatId)` / `dialog_reply(botId, chatId, text)` | переписка с подписчиком / ответ оператора (уходит реальному человеку) |
+| `broadcast_follow_up(broadcastId)` | дожим: метка неответившим и черновик-копия на них, без отправки |
+| `broadcast_ab_send(name, botId, messages, variants, testPercent, waitHours, metric, autoSend)` | A/B первого сообщения: тест на доле аудитории, победитель уходит остальным |
+| `broadcast_ab_results(abId?)` | итоги A/B по вариантам: доставлено, ответы, клики, отписки |
+| `broadcast_ab_winner(abId, variant или cancel| cancel)` | выбрать победителя вручную или отменить тест |
+| `dialog_assignees(botId)` / `dialog_assign(botId, chatId, userId?)` | кому назначить диалог / назначить (me — себе, без userId — снять); dialog_recent(mine:true) — мои |
+| `quick_reply_list()` / `quick_reply_save(title, text)` / `quick_reply_delete(id)` | шаблоны ответов оператора для «Диалогов» (вставляются через «/»), ничего не отправляют |
 | `dialog_handoff(botId, chatId, active)` | передать диалог оператору (бот и ИИ молчат) / вернуть боту |
 | `bot_users_import(botId, rows)` | добавить/обновить подписчиков пачкой JSON (`rows: [{chatId, tags?, variables?, subscribedAt?, source?, status?}]`; существующие поля не перезаписываются, `status: BLOCKED/UNSUBSCRIBED` только выставляет блокировку, никогда не снимает) |
 | `bot_runs(botId` или `runId)` | журнал прогонов бота / один прогон с шагами (статус `PARTIAL` — «завершён с ошибками») |
@@ -283,28 +289,39 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `web_widget_settings(botId, settings?)` | вид чат-виджета: прочитать / изменить (поля накладываются на текущие) |
 | `integration_update(connectionId, title?, creds?)` | переименовать подключение или заменить ключи |
 | `integration_calls(connectionId?, ok?, limit?)` | журнал вызовов внешних сервисов из сценариев (ошибки, попытки, runId) |
-| `site_lead_status(siteId, leadId, status)` | статус заявки сайта: `NEW`\|`IN_PROGRESS`\|`DONE`\|`REJECTED` (фильтр — `site_leads(status)`) |
+| `site_lead_status(siteId, leadId, status?, nextAction?, rejectReason?)` | статус заявки сайта: `NEW`\|`IN_PROGRESS`\|`DONE`\|`REJECTED` (фильтр — `site_leads(status)`), следующее действие (до 200 знаков) и причина отказа (до 300); пустая строка очищает |
 | `bot_rename(botId, name)` / `bot_change_token(botId, token)` | переименовать бота (пустое имя — `@username`) / сменить токен после перевыпуска |
 | `bot_channel_list(botId)` / `bot_channel_add(botId, token, name?)` / `bot_channel_delete(botId, channelId, confirm:true)` | дополнительные Telegram-боты (мультиканальность); каналы/группы для постинга — `list_channels` |
 | `link_create(botId, name?, targetNodeId?)` / `link_delete(linkId, confirm:true)` | стартовая ссылка (диплинк на узел) / удаление; список — `list_links` |
 | `utm_sources(botId)` / `ab_results(graphId, branchNodeId, period?)` | UTM-источники подписчиков / итоги A/B-развилки (`period`: `24h`, `7d`, `30d`) |
 | `source_revenue(botId, from, to)` | Отчёт источник -> подписчики/покупатели/выручка (RUB + Stars)/конверсия, даты YYYY-MM-DD |
 | `bot_health(botId?)` | Здоровье бота: статус OK/WARN/CRIT, проблемы с подсказками (токен, 409, опрос, ошибки сценариев, платежи, конверсия, ИИ-агент); без botId - все боты |
+| `funnel_report(days?)` | Воронка владельцев и события шагов (админ платформы), только агрегаты |
 | `unsubscribe_reasons(botId, days?)` | Причины отписки: блокировки, кнопки, темы свободных ответов (ИИ раз в неделю) |
 | `kb_delete(kbId, confirm:true)` | удалить базу знаний целиком (база агента — только вместе с агентом) |
 | `agent_unpublish(agentId)` / `agent_delete(agentId, confirm:true)` | снять агента с публикации / удалить (409 `AGENT_IN_USE`, пока подключён к сценариям) |
-| `site_leads_mark_read(siteId)` / `site_lead_delete(siteId, leadId, confirm:true)` / `site_leads_export(siteId, savePath?)` | заявки сайта: всё прочитано / удалить заявку / CSV |
+| `site_leads_mark_read(siteId)` / `site_lead_delete(siteId, leadId, confirm:true)` / `site_leads_bulk_delete(siteId, ids? | all+statuses?, confirm:true)` / `site_lead_retention_set(siteId, retentionMonths 0|3|6|12|24, confirm:true)` / `site_leads_export(siteId, savePath?)` | заявки сайта: всё прочитано / удалить заявку / CSV |
 | `bot_users_export(botId, format?, savePath?)` | выгрузка подписчиков `csv`\|`json` (с `savePath` — в файл) |
 | `bot_user_reset(botId, chatId, confirm:true)` | сбросить сессию подписчика: позиция, метки, переменные (для повторного теста воронки) |
 | `booking_calendar_list()` / `booking_calendar_get(calendarId)` | календари записи (id → `calendarId` действий сценария `booking_*`) |
 | `booking_calendar_create(name, zone?, slotMinutes?, hours?, exceptions?, botId?)` | новый календарь: окна `{day:1–7, from:"HH:mm", to:"HH:mm"}`, исключения `{date, from?, to?}` |
 | `booking_calendar_update(calendarId, …поля)` / `booking_calendar_delete(calendarId, confirm:true)` | правка (поля накладываются на текущие) / удаление |
+| `booking_calendar_site(calendarId)` / `booking_calendar_site_link(calendarId, siteId)` | сайт под запись (шаблон `booking-starter`, слаг календаря в блоках) / привязать готовый сайт; в кабинете `/sites?tab=booking`. Предоплата записи: `booking_calendar_update(calendarId, prepayment:{enabled, amount})` (нужна ЮKassa) |
+| `event_seating_get(eventId)` / `event_seating_set(eventId, mode, zones?, rows?)` / `event_seats(eventId)` | схема зала события (зоны с ценами, ряды, места `A-1`) и занятость `sold`/`held`; `mode:"general"` — вход без мест; кабинет `/sites?tab=tickets` |
+| `event_site(eventId)` / `event_site_link(eventId, siteId)` | сайт под событие (шаблон `event-starter`) / привязать готовый; сканер входа `/sites?tab=scanner` |
 | `booking_slots(calendarId, from?, to?, limit?)` | свободные слоты `[{at, label}]`, даты ГГГГ-ММ-ДД в зоне календаря |
 | `booking_list(calendarId, from?, pendingOnly?)` / `booking_create(calendarId, slotAt, name?, phone?, email?, comment?, customAnswers?, meetingTypeId?)` / `booking_cancel(calendarId, bookingId)` | брони: список (или только ждущие подтверждения) / ручная запись (занятый слот — ошибка «занят») / отмена |
 | `booking_confirm(calendarId, bookingId)` / `booking_reject(calendarId, bookingId)` | подтвердить/отклонить бронь при `confirmationMode:"MANUAL"` (прочие поля календаря: `breaks`, `meetingTypes`, буферы, `horizonDays`, `intakeFields`, `notifyOwner`, `slug`+`enabled` — публичная ссылка `/book/<slug>` — в `booking_calendar_create`/`_update`) |
+| `event_list` / `event_get(eventId)` / `event_create(title, startsAt, ...)` / `event_update(eventId, ...)` / `ticket_type_upsert(eventId, name, price, limit, ...)` / `tickets_list(eventId, q?, status?)` / `ticket_checkin(eventId, ticketId)` / `ticket_cancel(eventId, ticketId, refund?)` | билеты на события: события и типы билетов, участники, ручная отметка входа и отмена (последние два с подтверждением) |
 | `audience_fields(botId, search?, limit?)` | ключи переменных (с выведенным типом) и теги бота — для построителя фильтра |
 | `audience_search(botId?, botIds?, filter?, q?, sort?, dir?, page?, size?)` | фильтр+сортировка подписчиков: один бот или кросс-бот (без `botId`); `filter` — полный `AudienceFilter` (теги any/all/none, диапазоны дат, `blocked`, `variableConditions`) |
 | `audience_tag_edit(botId, chatIds, add?, remove?)` / `audience_variable_edit(botId, chatIds, set?, unset?)` | массово добавить/снять теги / установить/снять переменные у выбранных подписчиков |
+| `subscribers_overview(days?)` | **из каталога сервера.** Подписчики по ВСЕМ ботам за один вызов: новые, активные, всего, заблокировали, итого и топ ботов. Считает сервер, ботов по одному запрашивать не нужно |
+| `leads_overview(siteIds?, days?)` | **из каталога сервера.** Точная сводка заявок по всем сайтам: счётчики по статусам, сайтам и `utm_source`, пять новых заявок. Без листания страниц |
+| `bookings_overview()` | **из каталога сервера.** Записи по всем календарям: сколько ждут подтверждения и сколько предстоящих |
+| `leads_bulk_status(toStatus, leadIds?, rejectReason?, fromStatuses?, siteIds?, utmSource?, days?)` | **из каталога сервера.** Массово сменить статус заявок: по списку `leadIds` (до 100, id из `site_leads`) или по условию (до 500 за раз, id не нужны); `rejectReason` — причина отказа для REJECTED. Только свои сайты. Нужен `confirmToken`: сервер возвращает сводку «что и сколько», повтор с токеном выполняет (токен действует, пока число подходящих заявок не изменилось). Право `write:sites` |
+| `bookings_bulk_decide(action, calendarIds?, bookingIds?, from?, to?)` | **из каталога сервера.** Массово подтвердить (`CONFIRM`), отклонить (`REJECT`) ждущие записи или отменить активные (`CANCEL`, только с `from`+`to` или `bookingIds`), до 100 за раз. Клиентам уходят уведомления как при одиночном действии. Нужен `confirmToken`. Право `crm` |
+| `audience_bulk_tag(add?, remove?, botIds?, filter?, q?)` | **из каталога сервера.** Поставить/снять теги всем подписчикам, подходящим под условие (`filter` как в `audience_search`), без chatId, до 5000 за раз. Нужен `confirmToken`. Право `crm` |
 | `audience_export(botId?, botIds?, filter?, q?, format, savePath?)` | потоковая выгрузка ТЕКУЩЕЙ отфильтрованной выборки, `csv`\|`xlsx` (xlsx требует `savePath` — бинарный формат), потолок 100000 строк |
 | `dialog_search(q, limit?)` | кросс-бот поиск по «Диалогам» — имя/username/id/текст сообщения |
 | `publications_usage(botId)` | месячная квота публикаций владельца (общая для Telegram/MAX/Instagram/VK) |
@@ -313,12 +330,15 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `migration_presets()` | каталог источников миграции подписчиков (BotHelp/SaleBot/Senler/Leadteh/Smartsender/ManyChat/универсальный CSV) |
 | `migration_preview(botId, path, platform, mapping?)` | пробный прогон CSV (ничего не пишет): без `mapping` — определение заголовков/подсказка сопоставления, с `mapping` — полный dry-run (новые/существующие, превышение лимита) |
 | `migration_commit(botId, path, platform, mapping)` | реальный импорт подписчиков тем же `mapping`, что подтвердил `migration_preview` |
+| `zaytsv_migration_preview(bundleFile)` | пробный прогон переноса ботов zaytsv.com в Retensy (только администратор), ничего не пишет: план по графам, подписчики новые/слитые, что не переносится |
+| `zaytsv_migration_commit(bundleFile)` | реальный перенос тем же планом, идемпотентно; ботов не запускает и не останавливает |
 | `bothelp_scenario_preview(botId, scenarioFile, externalRequestsDir?)` | dry-run структурной конвертации ОДНОГО сценария BotHelp (его собственный JSON-экспорт, не CSV) в граф Retensy — ничего не пишет, возвращает отчёт `notes[]` (что сконвертировано приближённо/заглушкой) |
 | `bothelp_scenario_commit(botId, scenarioFile, externalRequestsDir?)` | то же + сохраняет граф (DRAFT); идемпотентно по `(botId, bothelpScenarioId)` — повторный вызов обновляет тот же граф |
 | `chain_list()` / `chain_get(chainId)` | цепочки публикаций («Публикации» → «Цепочки», автопостинг source → граф обработки/назначений) / одна цепочка как хранится (legacy либо граф) |
 | `chain_graph_get(chainId)` | граф цепочки ВСЕГДА graph-shaped `{nodes, edges}`, даже для старых линейных цепочек (синтезируется на лету) |
 | `chain_create(chain)` / `chain_update(chainId, chain)` | создать / изменить цепочку целиком (`chain`: `name`, `source` TELEGRAM\|VK\|RSS, `approvalMode?`, `utmDefaults?`, и либо legacy `destinations[]`+`steps[]`, либо граф `nodes[]`+`edges[]` — дерево с ветвлением, не произвольный DAG: один узел может кормить несколько назначений, слияния путей нет); граф-узлы — опциональные `x?`/`y?` (координаты холста, UI-подсказка, бэкенд не интерпретирует, опусти → авто-layout); каждое `destination`/`destinations[]` — опциональный `aiOverride?: {enabled, aiMode, tone?, instructions?}`, персональная адаптация ИИ сверх общего `AI_ADAPT` только для этого назначения; HTTP 409 — прямой цикл с другой цепочкой; графовый 400 — «Схема цепочки: …» (см. `chain_validate`) |
-| `chain_create_draft(name)` | создать минимальный черновик цепочки (`enabled:false`, без источника/назначений) для потока «создать → сразу донастроить на холсте „Схема“»; не проходит обычную валидацию `chain_create` |
+| `instagram_status` | включён ли Instagram, подключённые аккаунты, путь подключения (бета: только тестеры приложения); в IG уходят только посты с фото или видео |
+| `chain_create_draft(name, sourceBotId?, sourceChatId?, instagramAccountId?)` | с тремя необязательными полями создаёт выключенную цепочку Telegram-канал -> Instagram; иначе: | создать минимальный черновик цепочки (`enabled:false`, без источника/назначений) для потока «создать → сразу донастроить на холсте „Схема“»; не проходит обычную валидацию `chain_create` |
 | `chain_validate(nodes, edges)` / `chain_validate(chain)` | офлайн-проверка графа (зеркало серверного `ChainGraphValidator`, не строже сервера) — перед `chain_create`/`chain_update` на сложном графе |
 | `chain_destinations_catalog(botIds?)` | одним вызовом: все TG/MAX-каналы по ботам владельца + VK-аккаунты — собрать «1 источник → N каналов» без ручного обхода `list_bots`+`list_channels`+`vk_status` |
 | `chain_delete(chainId, confirm:true)` | удалить цепочку (теряется история заданий) |
@@ -340,8 +360,102 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `scenario_publish(scenarioId)` | опубликовать вебхук-сценарий (бот-сценарий — через `publish_graph`) |
 | `scenario_rotate_secret(scenarioId)` | выпустить новый секрет входа вебхук-сценария — старый сразу перестаёт приниматься |
 | `agent_api_key_create(agentId, name?)` / `agent_api_key_list(agentId)` / `agent_api_key_revoke(agentId, keyId, confirm:true)` | API-ключи публичного чата агента (`zagt_...`, секрет виден один раз) — для `POST /api/public/agents/{agentId}/chat` без основного токена |
-| `ai_packs()` | каталог пакетов ответов ИИ сверх тарифа + текущий баланс (`aiPackAnswersLeft`) |
+| `ai_packs()` | каталог пакетов AI-лимита сверх тарифа (размер — `limitVsStart`: доля или множитель месячного лимита Старта, рубли лимита не показываем) + остаток в процентах (`packLeftPercentOfMonthlyLimit`) |
 | `ai_pack_purchase(sku, method?, confirm:true)` | купить пакет — возвращает ссылку на оплату, деньги не списываются этим вызовом |
+
+### Магазин (каталог)
+
+Несколько магазинов: свой и те, где ты редактор сайта-магазина. Любой инструмент магазина (`catalog_*`, `shop_*`, `order_*`, `commerce_*`, `promo_*`, `delivery_*`) принимает `shopId` из `shop_list` или `siteId` сайта магазина; без них берётся текущий или единственный магазин. Редактору недоступны ключи эквайринга, реквизиты, 1С и возвраты денег.
+
+| Tool | Назначение |
+|---|---|
+| `shop_list` | мои магазины: `shopId`, название, роль (владелец/редактор), `siteId`, заказы сегодня, новые заявки, статус |
+| `catalog_item_upsert(id?, sku?, name?, price?, images?, categoryIds?, categoryNames?, slug?, seoTitle?, seoDescription?, confirm:true)` | создать/обновить товар по `id` или `sku`; `slug` — адрес страницы, `seoTitle`/`seoDescription` — свои заголовок и описание для поиска; `images` — до 10 https-ссылок на фото; `categoryNames` — находит категории по имени или создаёт их |
+| `catalog_sources()` · `catalog_source_preview(type, config, mapping?)` · `catalog_source_connect(type, config, mapping?, mode?, syncIntervalMinutes?, confirm:true)` · `catalog_source_update(id, mode?, syncIntervalMinutes?, mapping?, exportOrders?, enabled?, markup?, priority?, stockMode?, confirm:true)` · `catalog_source_disconnect(id, items: hide|keep, confirm:true)` · `catalog_item_price_lock(id, locked, confirm:true)` · `catalog_source_sync(id, confirm:true)` · `catalog_source_retry_orders(id, confirm:true)` · `order_ms_export(orderId, confirm:true)` | единый механизм источников каталога: МойСклад, RetailCRM, Google Таблица (по ссылке или через подключённый Google-аккаунт), YML-фид, файл CSV/XLSX/YML по ссылке; превью первых товаров и сопоставление колонок до импорта, расписание, режим `prices` (только цены и остатки), выгрузка заказов в МойСклад (ошибка выгрузки видна в `catalog_sources` как `orderErrors`/`lastOrderError` и в `order_list` как `msError`; повтор без дублей: `catalog_source_retry_orders` для всех заказов с ошибкой, `order_ms_export` для одного). Фото МойСклад копируются в хранилище картинок (`imagesPending` - сколько ещё догружается). Наценка источника `markup` {kind percent|fixed, value, roundTo 0|1|10|50|100, pretty (цены на ...90), minPrice, categories[]} применяется при синхронизации и в режиме `prices`, превью отдаёт `price` (поставщик) и `sitePrice` (сайт); цену, изменённую вручную, синхронизация не трогает (`priceLocked`). Несколько источников: одинаковый артикул = один товар, главный по `priority` (1 - главный) даёт цену и карточку, остатки `stockMode` main|sum. Токены МойСклад/RetailCRM и загрузка файла — только в кабинете (Магазин → Источники). `catalog_import_csv` принимает `mapping` для нестандартных колонок |
+| `catalog_category_list()` | категории магазина: `id`, `name`, `parentId` |
+| `catalog_category_upsert(name, id?, parentId?, slug?, seoTitle?, seoDescription?, description?, confirm:true)` | создать (без `id`) или переименовать (с `id`) категорию; без `parentId` при обновлении родитель сохраняется |
+| `catalog_list(q?, categoryId?, sort?, minPrice?, maxPrice?, inStock?, filters?, page?)` | товары: поиск, сортировка (`price_asc`, `price_desc`, `new`, `stock`), цена, наличие и фильтр по характеристикам (`filters="color=red|blue; width.min=100"`); в ответе `slug` и `shopUrl` (адрес сайта, страница товара = `shopUrl` + `p/<slug>/`) — из каталога сервера |
+| `shop_attributes_list()` · `shop_attributes_suggest()` | характеристики магазина; сводка по каталогу, по которой ИИ предлагает набор фильтров под нишу (из каталога сервера) |
+| `shop_attributes_upsert(key, name, type, unit?, order?, filter?, categoryIds?, values?, aliases?)` · `shop_attribute_delete(key, purge?)` | создать/изменить и удалить характеристику (`list`, `number`, `bool`, `color`); с подтверждением |
+| `catalog_attributes_fill(rules, categoryId?, overwrite?)` · `catalog_attributes_apply(...)` | массовое заполнение характеристик у товаров: сначала предпросмотр с примерами, применение только после подтверждения |
+| `shop_seo_get()` · `shop_seo_set(productTitleTpl?, productDescTpl?, categoryTitleTpl?, categoryDescTpl?)` · `shop_seo_preview(itemId, ...)` · `catalog_item_page(id)` | SEO-шаблоны витрины (`{name} {category} {brand} {price} {sku} {shop} {count} {attr.<key>}`), примерка на товаре, адрес и SEO страницы товара |
+| `transfer_list()` · `transfer_create(shop?, siteIds?, ttlHours?, note?, confirm:true)` · `transfer_cancel(transferId, confirm:true)` · `transfer_accept(code, confirm:true)` | передача магазина (каталог, настройки, промокоды, заказы) и сайтов другому аккаунту по одноразовому коду; код, созданный через MCP, заработает после подтверждения владельцем в кабинете (/bots/transfer); ключи ЮKassa, 1С и токены не переносятся, их список в чек-листе `reconnect` |
+| `catalog_bulk_preview(filter|ids, action, ...)` · `catalog_bulk(..., confirmDelete?)` · `catalog_export()` · `shop_template_get()` · `shop_template_reset(kind)` | Массовые правки каталога с предпросмотром (цены, категории, активность, характеристики, удаление), выгрузка CSV, шаблоны страниц товара и категории из блоков конструктора |
+
+### Магазин B2B (заявки на расчёт, счета, группы, доставка)
+
+Паритет с REST `/api/bots/commerce/...` и ИИ-инструментами кабинета (`shop_*`). Все изменяющие инструменты требуют `confirm:true` (после явного согласия пользователя). Ответ на заявку, смена статуса и отметка оплаты уведомляют покупателя и необратимы. Секреты не отдаются: у групп вместо `joinCode` приходит `joinCodeSet`, расчётный и корр. счёт продавца маскируются (`****1234`). Файлы (PDF счёта, вложение заявки, документ заказа) возвращаются base64 до 2 МБ либо сохраняются локально через `savePath`.
+
+| Tool | Назначение |
+|---|---|
+| `shop_quotes_list(status?, page?, size?)` | заявки на расчёт (`quote_requested`, `quoted`, `paid`, `canceled`) |
+| `shop_quote_answer(orderId, lines[{index,price}], deliveryCost?, note?, leadTime?, invoice?, company?, confirm:true)` | ответить ценой на заявку (по номеру позиции с 0), при `invoice:true` сразу счёт |
+| `shop_order_status_set(orderId, status, confirm:true)` | ручная смена статуса (`new, paid, processing, assembled, shipped, delivered, returned,variant или canceled`); недопустимый переход - 409 |
+| `shop_invoice_issue(orderId, company?, confirm:true)` / `shop_invoice_mark_paid(orderId, confirm:true)` | выставить счёт (идемпотентно) / отметить оплату по счёту (нужно право токена `billing`) |
+| `shop_invoice_pdf(orderId, savePath?)` / `shop_quote_file_get(orderId, savePath?)` | PDF счёта / вложение заявки: base64 или файл |
+| `shop_order_document_upload(orderId, filePath? или contentBase64+fileName, kind?, title?, confirm:true)` / `shop_order_document_get(orderId, docId, savePath?)` / `shop_order_document_delete(orderId, docId, confirm:true)` | документы заказа (pdf/xlsx/docx/jpg/png до 5 МБ, до 20 на заказ) |
+| `shop_seller_get()` / `shop_seller_requisites_update(name?, inn?, kpp?, ogrn?, address?, bankName?, bik?, account?, corrAccount?, director?, phone?, email?, site?, vatMode?, accountant?, quotePaymentTerms?, quoteLeadTime?, confirm:true)` | реквизиты продавца (патч) и признак `ready` для счёта; `accountant` - подпись бухгалтера, `quotePaymentTerms` - условия оплаты в КП, `quoteLeadTime` - срок готовности по умолчанию |
+| `shop_seller_checklist()` | только чтение: чек-лист готовности реквизитов для счёта (`ready`, `checklist[{key,label,done}]`) |
+| `shop_buyer_groups_get()` / `shop_buyer_group_upsert(code, name?, discountPct?, joinCode?, generateJoinCode?, clearJoinCode?, tag?, clearTag?, priceType?, priority?, confirm:true)` / `shop_buyer_group_delete(code, confirm:true)` / `shop_buyer_group_assign(chatId, groupCode?, confirm:true)` | группы покупателей, назначения |
+| `shop_delivery_settings_get()` / `shop_delivery_settings_update(cutoffTime?, timezone?, workDays?, holidays?, weekendRule?, zones?, confirm:true)` | доставка по зонам (`zones` - полный список) |
+| `shop_avito_get()` / `shop_avito_set(address?, phone?, managerName?, maps?, confirm:true)` / `shop_avito_status()` | выгрузка товаров на Авито: адрес фида для автозагрузки, соответствие категорий, что пропущено и почему, статус последней выгрузки по ключам владельца. Бот Авито (сообщения): `create_bot {platform:"AVITO", clientId, clientSecret}` |
+| `yandex_maps_get()` / `yandex_maps_check()` / `yandex_maps_set(companyName?, bookingCalendarId?)` | Яндекс Карты (Яндекс Бизнес): адрес YML-фида товаров и услуг (feedUrl) для «Товары и услуги > Загрузить XLS/YML > YML-фид», короткие ссылки записи `/book/<slug>` с `utm_source=yandex_maps` для кнопки «Записаться» (брони получают источник «Яндекс Карты»), проверка фида (errors/warnings/skipped). Партнёрская запись внутри Карт требует оферты Яндекса, пока недоступна. Tools из каталога сервиса, отдельного релиза не требуют |
+| `service_balances(refresh?)` | Только админам платформы: остатки OpenRouter/Apify/OpenAI в USD, порог и признак `low`; не-админу 403. |
+| `social_accounts()` / `social_post_create(mediaFileId, targets[{platform, accountId, options?}], caption?, title?, scheduledAt?)` / `social_posts_list()` / `social_post_cancel(id)` | публикация видео в YouTube Shorts, TikTok и Instagram Reels через очередь сервиса: подключённые аккаунты, пост сразу или по времени (видео проверяется ffprobe до очереди, ошибка с причиной), статусы (в т.ч. SKIPPED_LIMIT: кончился ИИ-лимит к моменту публикации) со ссылкой и ошибкой, отмена ждущего поста. Итог публикации приходит владельцу в Telegram/MAX. TikTok: tiktokPrivacy и tiktokConsent:true (после показа ника и текста согласия с Music Usage Confirmation) обязательны, tiktokMode:inbox - в черновики; YouTube: ytNativeSchedule - нативная отложка. Публикует публично, только после согласия пользователя |
+| `commerce_limits()` | лимиты тарифа и занятое: магазины, товары (все магазины аккаунта), заявки CRM, срок хранения заявок и сколько удалится в ближайшие 14 дней; сверх лимита новое не создаётся (402), существующее не удаляется |
+| `support_status()` / `support_ask(text)` / `support_call_human()` | поддержка Retensy: обращение и последние сообщения, вопрос ИИ-помощнику поддержки (отвечает только по справке сервиса, с подсказками и ссылками на разделы; `offerHuman:true` - ответа нет), передача живому менеджеру |
+| `reels_keywords(input)` / `reels_quote(requestId, mode, terms?/accounts?, perTermLimit?, processLimit?, publishedAfter?, skipPinned?)` / `reels_run(jobId, confirm:true)` / `reels_status(jobId)` / `reels_results(jobId, sort?, limit?, cursor?, fields?)` / `reels_item(itemId)` / `reels_summary(jobId)` / `reels_export(jobId)` / `reels_delete(jobId, confirm:true)` / `reels_watch(action, account?, platform?, autoAnalyze?)` | Reels: слова для поиска, подборки роликов Instagram по словам или аккаунтам (смета в действиях без списания, затем запуск за ИИ-лимит), статус, ролики (sort plays/likes/date/engagement), ИИ-сводка, CSV, удаление; мониторинг аккаунтов Instagram/TikTok/YouTube (отдельной подписки нет, платит ИИ-лимит) |
+| `grow_quota()` / `grow_trends(niche?, platform?, limit?)` | «Привлечь»: остаток ИИ-лимита в действиях (отдельных квот нет) и бесплатная галерея трендов ниши |
+| `grow_research_plan(input, platform?, confirm:true)` / `grow_research_quote(terms, platform?)` / `grow_research_start(requestId, terms, name?, platform?, confirm:true)` / `grow_research_status(collectionId)` / `grow_research_summary(collectionId, confirm:true)` | «Привлечь»: исследование ниши: план слов, смета, запуск за ИИ-лимит, прогресс, сводка по лучшим роликам |
+| `grow_library_list(platform?, format?, subFormat?, folder?, collection?, from?, to?, minViews?, q?, sort?, dir?, limit?, cursor?)` / `grow_library_item(itemId)` / `grow_library_ask(question, scope, collectionId?, folderId?, itemId?, confirm:true)` / `grow_collections_list()` / `grow_collection_rename(collectionId, name, confirm:true)` | «Привлечь»: библиотека роликов с фильтрами, карточка ролика, вопрос по роликам (ИИ-лимит), коллекции |
+| `grow_memory()` / `grow_memory_set(text, confirm:true)` / `grow_memory_autofill(confirm:true)` | «Привлечь»: память аккаунта (ниша, аудитория, стиль); автозаполнение только готовит черновик и тратит ИИ-лимит |
+| `reels_teardown(itemId, confirm:true)` / `reels_script(itemId, brief?, confirm:true)` | разбор ролика (virality 0-100) и сценарий своего ролика по образцу; тратят ИИ-лимит |
+| `grow_folders_list()` / `grow_folder_create(name, collectionIds?)` / `grow_folder_rename(folderId, name)` / `grow_folder_delete(folderId)` / `grow_folder_add_research(folderId, collectionId)` / `grow_folder_remove_research(folderId, collectionId)` / `grow_folder_stats(folderId)` | подборки исследований «Привлечь»; изменения с `confirm:true`, сводка считается сервером без ИИ-лимита; право `reels`, удаление - `destructive` |
+| `grow_team_list()` / `grow_team_invite(email, role, confirm:true)` / `grow_team_role_set(userId, role, confirm:true)` / `grow_team_remove(userId, confirm:true)` | команда «Привлечь»: роли EDITOR/VIEWER; приглашение и смена роли - право `billing` (полный токен), удаление - `destructive`; только владелец (проверяет сервер). Админские `admin_*` Привлечь остаются сессионными |
+| `marketplace_connections()` / `marketplace_inbox(status?, type?, connectionId?, rating?, limit?, offset?)` / `marketplace_item_draft(id)` / `marketplace_item_reply(id, text?, confirm:true)` / `marketplace_item_skip(id)` / `marketplace_inbox_approve(ids, confirm:true)` / `marketplace_settings_update(id, autoEnabled?, autoMinRating?, stopWords?, dailyLimit?, draftOnNew?, kbId?, confirm:true)` / `marketplace_kill(id)` | отзывы и вопросы Wildberries: список, черновик ИИ, публичный ответ (необратим), пакетное одобрение, автоответ (выключен по умолчанию), аварийная остановка |
+| `shop_carriers_get()` / `shop_carriers_set(carriers?, parcelDefaults?, confirm:true)` | службы доставки в корзине: СДЭК, Яндекс Доставка, Boxberry, Почта России, 5Post; порядок, наценка, округление, бесплатно от, тестовый режим, авто-создание отправления. Ключи подключаются только в кабинете → Интеграции |
+| `shop_shipment_create(orderId, confirm:true)` / `shop_shipment_refresh(orderId)` / `shop_shipment_label(orderId, savePath?)` | отправление в службе, трек и статус (покупатель получает уведомление), накладная PDF |
+| `shop_item_b2b_update(itemId, unit?, priceMode?, priceTiers?, groupPrices?, prices?, weightKg?, clearWeight?, oversize?, minQty?, qtyStep?, confirm:true)` | B2B-поля товара: единица измерения (`unit`, до 12 символов), цена по заявке, ступени, цены групп, вес, крупногабарит |
+| `shop_b2b_settings_get()` / `shop_b2b_settings_update(priceTypes?, priceSelection?, quoteValidDays?, autoStatusOnPaid?, clearAutoStatus?, weekendRule?, minOrderSum?, invoiceReminderEnabled?, invoiceReminderDays?, confirm:true)` | типы цен, срок КП, автостатус после оплаты; напоминание о неоплаченном счёте (`invoiceReminderDays` 1-30, по умолчанию 3) |
+| `shop_leads_list(type?, status?, page?, size?)` | заявки магазина с сайта (SiteLead): `quote` / `wholesale`, статусы NEW/IN_PROGRESS/DONE/REJECTED |
+| `shop_lead_to_order(leadId, lines?, deliveryCost?, note?, leadTime?, confirm:true)` | заявка на расчёт -> заказ quoted, покупателю уходит расчёт |
+| `shop_wholesale_approve(leadId, tag, confirm:true)` | одобрить заявку на опт: тег группы покупателей контакту |
+| `shop_quote_pdf(orderId, savePath?)` | PDF коммерческого предложения (base64 до 2 МБ или файл) |
+
+Список заказов и статус (`order_list`, `order_status`) по-прежнему из каталога сервера. Работает с backend, где выкачен контракт B2B (`docs/shop/API_B2B.md`).
+
+### Промокоды, возвраты и настройки кабинета (из каталога сервера)
+
+Эти инструменты приходят из каталога сервера (`GET /api/agent-tools/catalog`) и появляются без обновления пакета. Все изменяющие требуют `confirm:true` и `confirmToken` (сервер сначала возвращает сводку «что будет сделано»).
+
+| Tool | Назначение |
+|---|---|
+| `promo_list()` / `promo_create(code, kind, value, maxUses?, expiresAt?, minOrder?)` / `promo_toggle(promoId, active)` / `promo_delete(promoId)` | промокоды заказов магазина: `kind` = `percent`\|`fixed`, лимит применений, срок, минимальная сумма; скидка считается от суммы товаров, действует на сайте и в боте |
+| `shop_payment_methods_list()` / `shop_payment_methods_set(methods, reset?)` | способы оплаты магазина: несколько эквайрингов сразу (ЮKassa, T-Bank, CloudPayments, Робокасса, Продамус, bePaid) плюс счёт и оплата при получении, порядок показа, `shows` (card/sbp/installment — что подсказать покупателю), `testMode` и `fiscal` у подключений; чек 54-ФЗ уходит в T-Bank, CloudPayments и Робокассу при включённых чеках. Ключи эквайринга вводятся только в кабинете |
+| `order_refunds(orderId)` / `order_refund(orderId, requestId, amount?, reason?)` | возвраты денег по заказу (ЮKassa, T-Bank, CloudPayments, Робокасса, bePaid): без `amount` вернуть остаток целиком, с `amount` — часть. `requestId` — ключ операции (16–100 символов), повтор с тем же ключом не вернёт деньги второй раз. Нужно право `billing` |
+| `order_refund_retry(orderId, refundId)` / `order_refund_manual(orderId, refundId)` / `order_refund_abandon(orderId, refundId)` | повторить непрошедший возврат (при неизвестном исходе — с тем же ключом), отметить «вернул вручную в кабинете ЮKassa», отказаться от точно непрошедшего возврата |
+| `operator_duty_get(botId)` / `operator_duty_set(botId, enabled, workFrom?, workTo?, workDays?, timezone?, offlineReply?, slaMinutes?)` | рабочее время оператора, автоответ вне часов, SLA-предупреждение владельцу; настройка заменяется целиком |
+| `payment_reminder_get(botId)` / `payment_reminder_set(botId, enabled, afterMinutes?, text?)` / `payment_reminder_stats(botId)` | напоминание тем, кто начал оплату и не закончил, и результат |
+| `unmatched_reply_get(botId)` / `unmatched_reply_set(botId, enabled, mode?, agentId?, text?, handoff?)` / `unmatched_reply_stats(botId)` | ответ бота на сообщения мимо сценария: готовый текст или ИИ-агент (с передачей человеку), итоги за 7 дней |
+| `graph_build_from_spec(botId, spec, graphId?)` | произвольный сценарий из компактной спецификации (сообщения, вопросы text/number/phone/email/photo/file/choice, условия, кнопки-ссылки и переходы, метка и уведомление владельцу); только черновик, `graphId` дописывает ветку в существующий сценарий |
+| `graph_edit(graphId, ops)` | правка любого блока готового сценария (до 20 ops): `add_button`, `set_button_action`, `insert_step` (любые блоки), `update_node`, `delete_node`, `connect`, `disconnect`, `move_branch`, `add_trigger`; опубликованный сценарий не меняется; нет подключения - 409 или `allowMissingIntegrations` |
+| `node_types_list(kind?, q?)` | короткий каталог всех блоков, триггеров и действий конструктора |
+| `node_types_pick(task, limit?)` | подбор блоков по описанию задачи: схемы 6 самых подходящих одним вызовом |
+| `node_type_schema(type)` | поля, выходы, интеграция и пример config блока; несколько типов через запятую (до 8) |
+| `integrations_for_spec(botId, spec)` | какие подключения нужны spec и что уже подключено |
+| `graph_structure(graphId, nodeId?)` | блоки и связи сценария перед `graph_edit` |
+| `dialog_recent(botId?, limit?, cursor?)` | последние диалоги с подписчиками: последнее сообщение, время, непрочитано, username |
+| `graph_texts(graphId)` / `graph_text_set(graphId, nodeId, text?, buttons?)` | тексты и подписи кнопок готового сценария и их правка без смены связей |
+| `notify_link_status()` / `notify_link_start(platform)` | привязка Telegram/MAX владельца для уведомлений: статус и одноразовая ссылка |
+| `push_status()` | push-уведомления кабинета на устройства владельца: доступны ли, сколько устройств подписано (включает владелец сам в Профиле установленного приложения, из ИИ или MCP подписать нельзя) |
+| `tg_business_status(botId)` | подключён ли бот к Telegram Business, аккаунты, права, пауза, лимит (подключение - в приложении Telegram); настройка - `tg_business_update` (каталог) |
+| `managed_bot_config()` / `managed_bot_start(name?)` / `managed_bot_status(managedId)` | создание бота через Managed Bots без ручного токена |
+| `consents_history(botId, chatId)` / `consent_revoke(botId, chatId, documentKey?)` / `consents_export(botId, chatId?)` | согласия клиентов (152-ФЗ): журнал, отзыв, выгрузка CSV (персональные данные, право `destructive`) |
+| `linked_chats_list(botId)` | каналы и группы, где бот администратор (публикация — `channel_post`) |
+| `graph_validate(graphId)` | проверить сценарий без публикации: ошибки и предупреждения |
+| `kb_search(kbId, q)` / `kb_doc_history(kbId, docId)` | поиск по базе знаний и история пересборок документа |
+| `agent_checklist(agentId)` / `agent_checks_latest(agentId)` / `agent_analytics(agentId, days?)` / `agent_insights(agentId)` | чек-лист, последняя проверка, аналитика (7/30/90 дней) и рекомендации ИИ-агента |
+| `attention_get()` | счётчики «требует внимания»: заявки, диалоги без ответа, интеграции, боты на паузе |
 
 ### Рассылки
 
@@ -378,7 +492,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | нет токена / токен отозван | `/bots/mcp-tokens` — создать токен и прислать агенту |
 | Google Таблицы (`connect_integration`) | одноразовая ссылка согласия Google (OAuth) |
 | Instagram (`create_bot`, `connect_integration`) | `/bots/instagram` — подключается входом через Instagram (OAuth); нужен Instagram-аккаунт Business/Creator |
-| лимит тарифа, рассылки на бесплатном (HTTP 402) | `upgradeUrl` из ответа или `/bots/subscription` |
+| лимит тарифа, рассылки на бесплатном (HTTP 402) | `upgradeUrl` из ответа или `/billing` (раздел «Тариф и оплата»: тариф, лимиты, баланс, платежи, пакеты ИИ) |
 | свой домен сайта | DNS у регистратора: A-запись на `dnsTarget` из `site_domains` |
 
 ---
@@ -446,10 +560,9 @@ RETENSY_MCP_TOKEN=zmcp_... node src/index.mjs   # стартует stdio MCP-с�
 С версии 0.42 сервер при старте загружает единый каталог действий сервиса
 (`GET /api/agent-tools/catalog` — тот же список, что у «Чата с ИИ» в кабинете) и регистрирует его
 инструменты динамически; вызов идёт через `POST /api/agent-tools/invoke`, права токена, тариф и
-подтверждение проверяет сервер. Новые действия появляются **без релиза npm**: каталог обновляется раз в
+тариф проверяет сервер. Новые действия появляются **без релиза npm**: каталог обновляется раз в
 10 минут, клиент получает `notifications/tools/list_changed`. Каталог кэшируется в
-`~/.retensy-bot-graph/catalog-*.json`. Действия с подтверждением (удаление, рассылка всем, публикация)
-повторяются с `confirmToken` из ответа сервера (привязан к аргументам, живёт 5 минут) только после явного согласия пользователя. Каталог только добавляет новые имена и не перекрывает встроенные инструменты; для не-localhost `RETENSY_BASE_URL` нужен https. Выключить: `RETENSY_MCP_CATALOG=off`.
+`~/.retensy-bot-graph/catalog-*.json`. Сервер по MCP-токену подтверждение больше не запрашивает (параметра `confirmToken` нет): необратимые действия (удаление, рассылка, публикация, возвраты, покупки) выполняются сразу, поэтому в описании у них «необратимо — спроси пользователя перед вызовом» и `destructiveHint`. Каталог только добавляет новые имена и не перекрывает встроенные инструменты; для не-localhost `RETENSY_BASE_URL` нужен https. Выключить: `RETENSY_MCP_CATALOG=off`.
 
 Настоящее согласие человека для деструктивных инструментов - это подтверждение вызова в самом MCP-клиенте (такие инструменты помечены `destructiveHint`): не включайте для них автоодобрение.
 
@@ -510,3 +623,10 @@ MIT — см. [LICENSE](LICENSE).
 ## Инструменты агента на запись
 
 `agent_update {patch:{tools:[...]}}` включает агенту инструменты записи по одному: создать/обновить сделку и контакт в amoCRM (через подключение из «Подключений»), добавить строку в Google Таблицу, POST на свой API (SSRF-защита, без редиректов), сохранить поле/тег подписчика, передать оператору. У каждого — JSON-схема аргументов (`argsSchema`), шаблоны `{аргумент}`, подтверждение у пользователя (`confirmBeforeRun`, по умолчанию включено для внешних записей), лимиты на диалог и сутки, идемпотентность. Список проверяется локально до отправки. Проверка — `agent_tool_test` (песочница по умолчанию), журнал — `agent_tool_calls`. Не работает в публичном веб-чате агента.
+
+## Удалённый режим (HTTP, для ChatGPT / Claude.ai / Cursor)
+
+Помимо stdio пакет умеет работать как remote MCP: `npm run start:http` (Streamable HTTP, stateless, `POST /mcp`).
+Вход: `Authorization: Bearer zmcp_...` (токен с `/bots/mcp-tokens`). Профили по адресу: `/mcp` (ядро), `/mcp/sites`,
+`/mcp/shop`, `/mcp/agents`, `/mcp/all`. У каждого инструмента есть `readOnlyHint`/`destructiveHint`. В этом режиме нет
+`set_token`/`setup`, локальных файлов и самообновления. Деплой: `docs/REMOTE_DEPLOY.md`.

@@ -142,6 +142,10 @@ await call("unsubscribe_reasons", { botId: B, days: 7 });
 check("unsubscribe_reasons → GET ?days=7", !!req("GET", `/api/bots/${B}/unsubscribe-reasons?days=7`));
 check("unsubscribe_reasons days=0 — ошибка", isErr(await call("unsubscribe_reasons", { botId: B, days: 0 })));
 
+await call("funnel_report", { days: 7 });
+check("funnel_report → GET /api/admin/funnel?days=7", !!req("GET", "/api/admin/funnel?days=7"));
+check("funnel_report days=0 — ошибка", isErr(await call("funnel_report", { days: 0 })));
+
 // ---- база знаний и агент ----
 check("kb_delete без confirm — ошибка до запроса", isErr(await call("kb_delete", { kbId: "kb1" })) && !req("DELETE", "/api/bots/kb/kb1"));
 await call("kb_delete", { kbId: "kb1", confirm: true });
@@ -167,6 +171,21 @@ const ld = await call("site_lead_delete", { siteId: S, leadId: L, confirm: true 
 check("site_lead_delete confirm → DELETE (204)", !!req("DELETE", `/api/bots/pages/${S}/leads/${L}`) && !isErr(ld));
 const ld404 = await call("site_lead_delete", { siteId: S, leadId: MISSING, confirm: true });
 check("site_lead_delete 404 → ошибка", isErr(ld404) && /HTTP 404/.test(textOf(ld404)));
+check("site_leads_bulk_delete без confirm — ошибка",
+  isErr(await call("site_leads_bulk_delete", { siteId: S, ids: [L] })) && !req("POST", `/api/bots/pages/${S}/leads/bulk-delete`));
+check("site_leads_bulk_delete без ids и all — ошибка",
+  isErr(await call("site_leads_bulk_delete", { siteId: S, confirm: true })));
+const bd = await call("site_leads_bulk_delete", { siteId: S, all: true, statuses: ["DONE"], confirm: true });
+const bdReq = req("POST", `/api/bots/pages/${S}/leads/bulk-delete`);
+check("site_leads_bulk_delete all+statuses → POST bulk-delete", !!bdReq && !isErr(bd) && bdReq.body?.all === true && bdReq.body?.statuses?.[0] === "DONE");
+check("site_lead_retention_set: срок вне списка — ошибка", isErr(await call("site_lead_retention_set", { siteId: S, retentionMonths: 5, confirm: true })));
+check("site_lead_retention_set: включение без confirm — ошибка", isErr(await call("site_lead_retention_set", { siteId: S, retentionMonths: 6 })));
+const rs = await call("site_lead_retention_set", { siteId: S, retentionMonths: 6, confirm: true });
+const rsReq = req("PUT", `/api/bots/pages/${S}/lead-retention`);
+check("site_lead_retention_set → PUT lead-retention", !!rsReq && !isErr(rs) && rsReq.body?.retentionMonths === 6);
+const mir = await call("site_domains", { siteId: S, action: "mirror", host: "old-name.ru", withWww: true });
+const mirReq = req("POST", `/api/bots/pages/${S}/domains/mirror`);
+check("site_domains mirror → POST domains/mirror", !!mirReq && !isErr(mir) && mirReq.body?.host === "old-name.ru" && mirReq.body?.withWww === true);
 const csv = await call("site_leads_export", { siteId: S });
 check("site_leads_export → CSV текстом", textOf(csv) === CSV);
 const csvPath = join(home, "out", "leads.csv");
@@ -184,6 +203,7 @@ check("bot_user_reset без confirm — ошибка",
 await call("bot_user_reset", { botId: B, chatId: CHAT, confirm: true });
 check("bot_user_reset confirm → DELETE sessions/{chatId} без округления", !!req("DELETE", `/api/bots/${B}/sessions/${CHAT}`));
 check("bot_user_reset chatId не число — ошибка", isErr(await call("bot_user_reset", { botId: B, chatId: "abc", confirm: true })));
+
 
 child.kill(); srv.close();
 fs.rmSync(home, { recursive: true, force: true });
