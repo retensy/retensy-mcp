@@ -35,7 +35,7 @@ const srv = http.createServer((req, res) => {
     if (req.method === "POST" && req.url === `/api/scenarios/${BOT_SCENARIO_ID}/publish`) { res.writeHead(409); return res.end(); }
     if (req.method === "POST" && req.url === `/api/bots/agents/${AGENT_ID}/api-keys` && seenTooMany) { res.writeHead(409); return res.end(); }
     if (req.method === "GET" && req.url === "/api/scenarios") return json(200, [{ id: SCENARIO_ID, name: "Вход заявки", status: "DRAFT", active: false, sourceType: "WEBHOOK", botId: null }]);
-    if (req.method === "GET" && req.url === "/api/bots/ai-packs") return json(200, [{ sku: "ai_pack_1000", answers: 1000, priceRub: 490, kopecks: 10000 }]);
+    if (req.method === "GET" && req.url === "/api/bots/ai-packs") return json(200, { offers: [{ sku: "ai_pack_1000", units: 600, kopecks: 10000 }], periodOffers: [] });
     if (req.method === "GET" && req.url === "/api/bots/subscription") return json(200, { aiPackAnswersLeft: 42, aiPackTokensLeft: 12345 });
     json(200, { id: SCENARIO_ID, ok: true });
     function json(code, obj) { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); }
@@ -130,7 +130,7 @@ const packsRes = await call("ai_packs", {});
 check("ai_packs → GET /api/bots/ai-packs", !!req("GET", "/api/bots/ai-packs"));
 check("ai_packs → GET /api/bots/subscription (баланс)", !!req("GET", "/api/bots/subscription"));
 const packs = JSON.parse(textOf(packsRes));
-check("ai_packs вернул skus и balance", Array.isArray(packs.skus) && packs.skus[0]?.sku === "ai_pack_1000" && packs.balance?.aiPackAnswersLeft === 42);
+check("ai_packs вернул skus и balance", packs.skus?.offers?.[0]?.sku === "ai_pack_1000" && /x2/.test(packs.skus.offers[0].limitVsStart) && !("balance" in packs && packs.balance && "aiPackAnswersLeft" in packs.balance));
 
 check("ai_pack_purchase без confirm — ошибка до запроса, без платежа", isErr(await call("ai_pack_purchase", { sku: "ai_pack_1000" })));
 check("ai_pack_purchase без sku — ошибка до запроса", isErr(await call("ai_pack_purchase", { confirm: true })));
