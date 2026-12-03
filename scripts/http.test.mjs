@@ -106,6 +106,14 @@ const [core, sites, shop, agents, all] = await Promise.all(["/mcp", "/mcp/sites"
 origLog(`  profile sizes: core=${core.length} sites=${sites.length} shop=${shop.length} agents=${agents.length} all=${all.length}`);
 check("core 20..40 инструментов", core.length >= 20 && core.length <= 40);
 check("all больше любого профиля", [core, sites, shop, agents].every((p) => all.length > p.length));
+// ---- мета-инструменты /mcp/all ----
+check("search_tools и describe_tool только в /mcp/all", all.some((t) => t.name === "search_tools") && all.some((t) => t.name === "describe_tool") && ![core, sites, shop, agents].some((p) => p.some((t) => t.name === "search_tools")));
+const st = await rpc("/mcp/all", TOK_A, "tools/call", { name: "search_tools", arguments: { query: "shop list" } });
+check("search_tools находит shop_item_list", JSON.parse(st.body.result.content[0].text).tools.some((t) => t.name === "shop_item_list"));
+const dt = await rpc("/mcp/all", TOK_A, "tools/call", { name: "describe_tool", arguments: { name: "shop_item_list" } });
+check("describe_tool отдаёт схему", !!JSON.parse(dt.body.result.content[0].text).inputSchema);
+check("describe_tool неизвестного имени - ошибка", (await rpc("/mcp/all", TOK_A, "tools/call", { name: "describe_tool", arguments: { name: "nope_x" } })).body.result.isError === true);
+check("search_tools вне /mcp/all недоступен", !!(await rpc("/mcp", TOK_A, "tools/call", { name: "search_tools", arguments: { query: "x" } })).body.error);
 check("sites/shop/agents непустые", sites.length > 5 && shop.length >= 1 && agents.length > 5);
 check("в shop виден серверный shop_item_list токена A", shop.some((t) => t.name === "shop_item_list") && !core.some((t) => t.name === "shop_item_list"));
 check("setup и set_token скрыты", !all.some((t) => t.name === "setup" || t.name === "set_token"));

@@ -52,7 +52,7 @@ const MAX_ENTRIES = 500;
 const MAX_SMALL = 5000;
 const IDLE_MS = 15 * 60 * 1000;
 const BAD_TTL = 60 * 1000;
-const WHOAMI_TTL = 60 * 1000;
+const WHOAMI_TTL = 10 * 1000; // отзыв токена срабатывает не позже чем через 10 с
 const IP_RATE = Number(process.env.MCP_IP_RATE_PER_MIN) || 600;
 const IP_FAIL_RATE = Number(process.env.MCP_IP_FAIL_PER_MIN) || 20;
 export const MAX_BATCH = 20;
@@ -105,7 +105,7 @@ async function ensureCatalog(cat) {
 }
 
 /**
- * Подтверждение токена бэкендом: GET /api/agent-tools/whoami (кэш на минуту). 401 попадает в негативный кэш и не создаёт записей;
+ * Подтверждение токена бэкендом: GET /api/agent-tools/whoami (кэш 10 с). 401 попадает в негативный кэш и не создаёт записей;
  * запись по токену появляется только после ответа 200 (или 404 у старого бэкенда без whoami).
  */
 async function authenticate(token) {
@@ -141,7 +141,50 @@ async function visibleTools(token, profile) {
     .filter((t) => !policy.REMOTE_BLOCKED.has(t.name) && policy.inProfile(profile, t.name))
     .map(core.withShopArg)
     .map(policy.annotate);
-  return policy.filterByScopes(merged, await scopesFor(token, cat));
+  const visible = policy.filterByScopes(merged, await scopesFor(token, cat));
+  return profile === "all" ? [...META_TOOLS.map(policy.annotate), ...visible] : visible;
+}
+
+// ---- Мета-инструменты профиля /mcp/all: поиск и описание среди сотен инструментов ----
+const META_TOOLS = [
+  {
+    name: "search_tools", title: "Search tools",
+    description: "Поиск инструментов по слову или фразе (имя и описание). Вернёт имя, короткое описание и тип (чтение/запись). Полную схему аргументов смотри через describe_tool.",
+    inputSchema: { type: "object", properties: { query: { type: "string", description: "Слово или фраза, например: рассылка, shop_item, refund" }, limit: { type: "number", description: "Максимум результатов (по умолчанию 20, до 50)" } }, required: ["query"] },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "describe_tool", title: "Describe tool",
+    description: "Полное описание инструмента по точному имени: описание, схема аргументов, аннотации.",
+    inputSchema: { type: "object", properties: { name: { type: "string", description: "Точное имя инструмента" } }, required: ["name"] },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+];
+const META_NAMES = new Set(META_TOOLS.map((t) => t.name));
+const textResult = (obj) => ({ content: [{ type: "text", text: JSON.stringify(obj, null, 2) }] });
+
+function searchTools(tools, query, limit) {
+  const words = String(query || "").toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  if (!words.length) return { isError: true, content: [{ type: "text", text: "query обязателен" }] };
+  const max = Math.min(Math.max(Number(limit) || 20, 1), 50);
+  const scored = [];
+  for (const t of tools) {
+    if (META_NAMES.has(t.name)) continue;
+    const name = t.name.toLowerCase(); const hay = `${name} ${String(t.description || "").toLowerCase()}`;
+    if (!words.every((w) => hay.includes(w))) continue;
+    scored.push({ t, score: words.reduce((n, w) => n + (name === w ? 4 : name.includes(w) ? 2 : 1), 0) });
+  }
+  scored.sort((a, b) => b.score - a.score || a.t.name.localeCompare(b.t.name));
+  return textResult({
+    total: scored.length,
+    tools: scored.slice(0, max).map(({ t }) => ({ name: t.name, description: String(t.description || "").slice(0, 160), readOnly: t.annotations?.readOnlyHint === true })),
+  });
+}
+
+function describeTool(tools, name) {
+  const t = tools.find((x) => x.name === name);
+  if (!t) return { isError: true, content: [{ type: "text", text: `Неизвестный инструмент: ${name}. Найди имя через search_tools.` }] };
+  return textResult({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations });
 }
 
 function rpcError(id, code, message) { return { jsonrpc: "2.0", id: id ?? null, error: { code, message } }; }
@@ -149,6 +192,11 @@ function rpcError(id, code, message) { return { jsonrpc: "2.0", id: id ?? null, 
 async function callTool(token, profile, params) {
   const name = params?.name;
   if (typeof name !== "string" || !name) return { error: [-32602, "name обязателен"] };
+  if (profile === "all" && META_NAMES.has(name)) {
+    const a = params.arguments && typeof params.arguments === "object" ? params.arguments : {};
+    const tools = await visibleTools(token, profile);
+    return { result: name === "search_tools" ? searchTools(tools, a.query, a.limit) : describeTool(tools, String(a.name || "")) };
+  }
   if (policy.REMOTE_BLOCKED.has(name) || !policy.inProfile(profile, name)) return { error: [-32602, `Неизвестный инструмент: ${name}`] };
   const cat = catalogFor(token);
   const isLocal = core.LOCAL_TOOL_NAMES.has(name);
