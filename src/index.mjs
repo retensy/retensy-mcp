@@ -1103,6 +1103,9 @@ function calendarBody(a, base = {}) {
       ...(fs.description ? { description: String(fs.description).slice(0, 1000) } : {}),
       ...(fs.submitLabel ? { submitLabel: String(fs.submitLabel).slice(0, 60) } : {}),
       ...(fs.successText ? { successText: String(fs.successText).slice(0, 1000) } : {}),
+      ...(fs.showBusy === true ? { showBusy: true } : {}),
+      ...(fs.showSpotsLeft === true ? { showSpotsLeft: true } : {}),
+      ...(fs.pageDays != null ? { pageDays: intRange(fs.pageDays, "formSettings.pageDays", 1, 31) } : {}),
     };
   }
   if (a.confirmationMode != null) b.confirmationMode = enumArg(a.confirmationMode, "confirmationMode", ["AUTO", "MANUAL"]);
@@ -1402,7 +1405,7 @@ const BOOKING_CAL_EXTRA_PROPS = {
   minNoticeMinutes: { type: "number", description: "Не раньше чем через N минут от «сейчас», 0–10080 (по умолчанию 0)" },
   horizonDays: { type: "number", description: "Горизонт записи в днях от сегодня, 1–366 (по умолчанию 62)" },
   intakeFields: { type: "array", description: "Поля формы клиента (описательно — не ограничивает, что принимает booking_create/публичная форма)", items: { type: "object", properties: { key: { type: "string", description: "латиница/цифры/_" }, label: { type: "string" }, type: { type: "string", enum: ["text", "phone", "email", "textarea", "select", "checkbox", "consent"] }, required: { type: "boolean" }, placeholder: { type: "string" }, options: { type: "array", items: { type: "string" }, description: "select: варианты" }, text: { type: "string", description: "consent: текст галочки, можно <a href> на документы; пусто - по умолчанию со ссылками на политику и согласие сайта" } }, required: ["key", "label", "type"] } },
-  formSettings: { type: ["object", "null"], description: "Тексты формы записи: {description?, submitLabel? (текст кнопки), successText? (сообщение после записи)}", properties: { description: { type: "string" }, submitLabel: { type: "string" }, successText: { type: "string" } } },
+  formSettings: { type: ["object", "null"], description: "Тексты и вид формы записи: {description?, submitLabel? (текст кнопки), successText? (сообщение после записи), showBusy? (true - показывать занятое время серым «занято»), showSpotsLeft? (true - строка «осталось N мест на этой неделе»), pageDays? (1-31, дней за один показ слотов, по умолчанию 7; дальше кнопка «Следующие недели»)}. Горизонт записи - horizonDays. Оба показа выключены по умолчанию. Те же настройки (showBusy, showSpotsLeft, pageDays, horizonDays) можно задать в блоке записи сайта через site_edit - блок главнее календаря.", properties: { description: { type: "string" }, submitLabel: { type: "string" }, successText: { type: "string" }, showBusy: { type: "boolean" }, showSpotsLeft: { type: "boolean" }, pageDays: { type: "number" } } },
   confirmationMode: { type: "string", enum: ["AUTO", "MANUAL"], description: "AUTO — бронь сразу активна (по умолчанию); MANUAL — ждёт booking_confirm/booking_reject" },
   pendingHoldHours: { type: "number", description: "MANUAL: сколько часов неподтверждённая бронь держит слот, 1–720 (по умолчанию 24)" },
   notifyOwner: { type: "boolean", description: "Уведомлять владельца о новой брони (по умолчанию true)" },
