@@ -83,6 +83,12 @@ try {
   await call("catalog_category_upsert", { name: "Крепеж", priority: 9, confirm: true });
   const cat2 = seen.filter((e) => e.u === "/api/bots/commerce/categories" && e.m === "POST").pop();
   check("категория передаёт priority", cat2?.body?.priority === 9);
+  await call("catalog_category_upsert", { name: "Крепеж", h1: "H", seoText: "## T", hidden: true, confirm: true });
+  const cat3 = seen.filter((e) => e.u === "/api/bots/commerce/categories" && e.m === "POST").pop();
+  check("категория передаёт h1, seoText, hidden", cat3?.body?.h1 === "H" && cat3.body.seoText === "## T" && cat3.body.hidden === true);
+  await call("catalog_category_merge", { sourceId: "a", targetId: "b", confirm: true });
+  const mg = seen.find((e) => e.u === "/api/bots/commerce/categories/a/merge");
+  check("merge: POST targetId, dryRun=false", mg?.m === "POST" && mg.body.targetId === "b" && mg.body.dryRun === false);
 } finally {
   clearTimeout(timer);
   child.kill();
