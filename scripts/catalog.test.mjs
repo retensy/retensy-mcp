@@ -43,6 +43,11 @@ check("confirmToken в тексте подтверждения", /confirmToken="
 check("без confirmToken — старый текст", !/confirmToken/.test(confirmationText({ needsConfirmation: true, message: "m" })));
 check("validCatalogTool требует схему-объект", !validCatalogTool({ name: "abc", description: "d", inputSchema: { type: "string" } }));
 
+// ---- ИИ-менеджер: инструменты приходят только из каталога ----
+const AIM = ["ai_manager_list","ai_manager_get","ai_manager_create","ai_manager_update","ai_manager_start_deal","ai_manager_deals","ai_deal_get","ai_phone_line_list","ai_phone_line_create","ai_phone_line_test"];
+const aimMerged = mergeTools([], AIM.map((name) => ({ name, description: "d", inputSchema: { type: "object" } })));
+check("ИИ-менеджер: 10 инструментов каталога проходят слияние", AIM.every((n) => aimMerged.some((t) => t.name === n)));
+
 // ---- живой сервер ----
 const CATALOG = [
   { name: "list_bots", description: "Список ботов (из каталога)", inputSchema: { type: "object", properties: {}, required: [] } },
