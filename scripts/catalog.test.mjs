@@ -44,9 +44,9 @@ check("без confirmToken — старый текст", !/confirmToken/.test(co
 check("validCatalogTool требует схему-объект", !validCatalogTool({ name: "abc", description: "d", inputSchema: { type: "string" } }));
 
 // ---- ИИ-менеджер: инструменты приходят только из каталога ----
-const AIM = ["ai_manager_list","ai_manager_get","ai_manager_create","ai_manager_update","ai_manager_start_deal","ai_manager_deals","ai_deal_get","ai_phone_line_list","ai_phone_line_create","ai_phone_line_test"];
+const AIM = ["ai_manager_list","ai_manager_get","ai_manager_create","ai_manager_update","ai_manager_start_deal","ai_manager_deals","ai_deal_get","ai_phone_line_list","ai_phone_line_create","ai_phone_line_test","ai_manager_graph_get","ai_manager_graph_set","ai_manager_graph_patch","ai_manager_build_from_text","ai_manager_node_types","ai_manager_graph_templates"];
 const aimMerged = mergeTools([], AIM.map((name) => ({ name, description: "d", inputSchema: { type: "object" } })));
-check("ИИ-менеджер: 10 инструментов каталога проходят слияние", AIM.every((n) => aimMerged.some((t) => t.name === n)));
+check("ИИ-менеджер: 16 инструментов каталога проходят слияние", AIM.every((n) => aimMerged.some((t) => t.name === n)));
 
 // ---- живой сервер ----
 const CATALOG = [
