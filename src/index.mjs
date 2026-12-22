@@ -27,6 +27,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { validateAgentTools } from "./agent-tools.mjs";
 import { createCatalog, mergeTools, confirmationText } from "./catalog.mjs";
 import { SHOP_B2B_TOOLS, createShopB2b } from "./shop-b2b.mjs";
+import { IDEA_TOOLS, createIdeas } from "./ideas.mjs";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import os from "node:os";
@@ -584,6 +585,7 @@ async function apiUpload(path_, { buf, fileName, type, fields = {} }) {
   const text = await res.text();
   try { return text ? JSON.parse(text) : { ok: true }; } catch { return { ok: true, response: text.slice(0, 300) }; }
 }
+const ideas = createIdeas({ api: (p, o) => api(p, o) });
 const shopB2b = createShopB2b({ api: (p, o) => api(p, o), apiFile, apiUpload, localPath: REMOTE ? localPath : undefined });
 
 /** Описания прав токена — те же имена, что у бэкенда (PatScope). */
@@ -1810,6 +1812,7 @@ const TOOLS = [
   { name: "ai_packs", description: "Пакеты AI-лимита сверх месячного лимита тарифа: каталог (GET /api/bots/ai-packs). Лимит один общий, в рублях (1 ед. = 1 ₽): им платят чат с ИИ, ответы ботов и «Привлечь». offers — разовые пакеты [{sku, priceRub, units, tokens, approxAnswers}], periodOffers — те же на 1/3/12 мес. (months, priceRub — итог за период со скидкой, savingsRub — экономия, units/tokens — за МЕСЯЦ, начисляются помесячно) (ai_pack_1000 — 490₽ = +50% к месячному лимиту Старта, ai_pack_5000 — 1990₽ = +x2, ai_pack_20000 — 6990₽ = +x7; sku прежние; units/tokens/kopecks — внутренние, пользователю не называй: только проценты и множитель к Старту). Пользователю показывай limitVsStart («+50% к лимиту Старта», «+x2») и цену пакета в ₽, не токены, не единицы и не «ответы». Баланс — packLeftPercentOfMonthlyLimit (процент месячного лимита, из GET /api/bots/subscription): пакет работает только при активной платной подписке, списывается ПОСЛЕ месячного лимита тарифа, FIFO. Read-only; купить — ai_pack_purchase.", inputSchema: { type: "object", properties: {} } },
   { name: "ai_pack_purchase", description: "ЭТО ПЛАТЁЖ, не покупка напрямую. Купить пакет AI-лимита (POST /api/bots/ai-packs/purchase {sku, method}): тот же конвейер оплаты (ЮKassa/крипта), что у смены тарифа — ответ НЕ списывает деньги сам, а возвращает invoiceUrl, ссылку на оплату; пакет зачислится на баланс только после подтверждения платежа пользователем в браузере. sku — из ai_packs; method — \"card\" (по умолчанию), как у subscribe. Только по явной просьбе пользователя, с confirm:true.", inputSchema: { type: "object", properties: { sku: { type: "string", description: "sku из ai_packs, например ai_pack_5000" }, period: { type: "integer", enum: [1, 3, 12], description: "период, мес.: 1 (по умолчанию), 3 (скидка 10%) или 12 (скидка 20%) — токены начисляются каждый месяц, не сразу; можно вместо этого передать sku периода из periodOffers (ai_pack_5000_m3)" }, method: { type: "string", description: "card (по умолчанию) и т.п., как у subscribe" }, confirm: { type: "boolean" } }, required: ["sku", "confirm"] } },
   ...SHOP_B2B_TOOLS,
+  ...IDEA_TOOLS,
 ];
 
 async function handleCall(params) {
@@ -3688,6 +3691,8 @@ async function handleCall(params) {
       return okResult({ ...r, hint: "Пакет зачислится после подтверждения оплаты по invoiceUrl — ничего не списано автоматически." });
     }
     default: {
+      const idea = await ideas(params && params.name, a);
+      if (idea !== null) return okResult(idea);
       const shop = await shopB2b(params && params.name, a);
       if (shop !== undefined) return okResult(shop);
       throw new Error(`Неизвестный инструмент: ${params && params.name}`);

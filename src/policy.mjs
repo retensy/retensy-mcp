@@ -67,7 +67,7 @@ export function annotate(tool) {
 
 // ---- Права токена ----
 
-const BROADCAST_RX = /^(broadcast_(send|send_now|ab_send|recurring|follow_up|group|copy|duplicate)|dialog_reply|channel_post|vk_post|social_post_create|whatsapp_|send_to_phone|messenger_account_test|avito_message_send|sendpulse_send_email)/;
+const BROADCAST_RX = /^(broadcast_(send|send_now|ab_send|recurring|follow_up|group|copy|duplicate)|dialog_reply|channel_post|vk_post|social_post_create|whatsapp_|send_to_phone|messenger_account_test|avito_message_send|sendpulse_send_email|idea_moderate)/;
 const BILLING_RX = /^(ai_pack_purchase|stars_|commerce_yookassa|order_refund)/;
 const SITES_RX = /^(site_|article_|vk_landing|shop_|catalog_|promo_|event_|booking_calendar_site|ticket|web_widget|ai_widget)/;
 const CRM_RX = /^(audience_|bot_user|bot_users|dialog_|clients_|leads_|booking_|quick_reply|operator_|consent)/;
