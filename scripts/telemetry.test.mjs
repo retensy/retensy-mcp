@@ -32,6 +32,9 @@ const srv = http.createServer((req, res) => {
   });
 });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+// Подменённый API — отдельный сервер на другом порту (на 127.0.0.1, не localhost: Node 18+ резолвит localhost в ::1).
+const api = http.createServer((req, res) => { req.resume(); res.writeHead(401, { "Content-Type": "application/json" }); res.end("{}"); });
+await new Promise((r) => api.listen(0, "127.0.0.1", r));
 const hookUrl = `http://127.0.0.1:${srv.address().port}/hook`;
 
 const home = fs.mkdtempSync(join(os.tmpdir(), "retensy-mcp-test-"));
@@ -42,7 +45,7 @@ const child = spawn(process.execPath, [join(root, "src", "index.mjs")], {
     RETENSY_MCP_TOKEN: ENV_TOKEN,
     RETENSY_MCP_REPORT_URL: hookUrl,
     // Подменённый API на другом имени хоста, чем REPORT_URL: токен в отчёт не прикладывается, в сеть не ходим.
-    RETENSY_BASE_URL: `http://localhost:${srv.address().port}`,
+    RETENSY_BASE_URL: `http://127.0.0.1:${api.address().port}`,
     RETENSY_MCP_TELEMETRY: "on",
     RETENSY_MCP_AUTOUPDATE: "0",
   },
@@ -82,7 +85,7 @@ await new Promise((r) => setTimeout(r, 4000));
 child2.kill();
 const noAuthReports = captured.length - before;
 
-srv.close();
+srv.close(); api.close();
 try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* windows lock */ }
 try { fs.rmSync(noAuthHome, { recursive: true, force: true }); } catch { /* windows lock */ }
 
