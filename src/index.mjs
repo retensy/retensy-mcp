@@ -2129,6 +2129,7 @@ async function handleCall(params) {
       const doc = await api(`/api/bots/pages/${a.siteId}/document`);
       if (a.saveToFile) {
         const abs = localPath(a.saveToFile);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
         fs.writeFileSync(abs, JSON.stringify(doc, null, 2));
         return okResult({ revision: doc?.revision, publishedRevision: doc?.publishedRevision, savedTo: abs });
       }
@@ -2438,9 +2439,10 @@ async function handleCall(params) {
       if (a.to) q.to = dateArg(a.to, "to");
       const csv = String(await api(`/api/bots/booking/calendars/${uuidArg(a.calendarId, "calendarId")}/bookings/export${qs(q)}`) ?? "");
       if (a.saveToFile) {
-        const fs = await import("node:fs/promises");
-        await fs.writeFile(String(a.saveToFile), csv, "utf8");
-        return okResult(`CSV сохранён: ${a.saveToFile} (${Math.max(0, csv.split(/\r?\n/).filter(Boolean).length - 1)} записей).`);
+        const abs = localPath(a.saveToFile);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, csv, "utf8");
+        return okResult(`CSV сохранён: ${abs} (${Math.max(0, csv.split(/\r?\n/).filter(Boolean).length - 1)} записей).`);
       }
       return okResult(csv);
     }

@@ -80,6 +80,9 @@ const CS = "16a655d6-a81f-4fd9-8263-3915936f8363";
 const r13 = await call(13, "site_edit", { siteId: CS, catalogEnabled: false });
 const r14 = await call(14, "site_edit", { siteId: CS, catalogEnabled: true, ops: [{ op: "add_page", title: "Каталог" }] });
 const r15 = await call(15, "site_edit", { siteId: CS, catalogEnabled: "no" });
+const savePath = join(home, "nested", "deeper", "site.json");
+const r16 = await call(16, "site_get", { siteId: "s16", saveToFile: savePath });
+const saved16 = fs.existsSync(savePath) ? JSON.parse(fs.readFileSync(savePath, "utf8")) : null;
 child.kill();
 srv.close();
 try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* windows lock */ }
@@ -89,6 +92,7 @@ const ops = (url) => seen.find((s) => s.url === url)?.body;
 const NOOP = JSON.stringify([{ op: "set_settings", settings: {} }]);
 const after4 = seen.slice(n3);
 const checks = [
+  ["site_get saveToFile: создаёт недостающие папки", r16?.result?.isError !== true && saved16?.revision === 1],
   ["init barber-starter принят", rb?.result?.isError !== true && ops("/api/bots/pages/sb/document/ops")?.init === "barber-starter"],
   ["init без ops: успех", r1 && r1.result?.isError !== true],
   ["init без ops: init=mini-landing", ops("/api/bots/pages/s1/document/ops")?.init === "mini-landing"],
