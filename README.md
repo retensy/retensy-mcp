@@ -580,6 +580,13 @@ RETENSY_MCP_TOKEN=zmcp_... node src/index.mjs   # стартует stdio MCP-с�
 
 Настоящее согласие человека для деструктивных инструментов - это подтверждение вызова в самом MCP-клиенте (такие инструменты помечены `destructiveHint`): не включайте для них автоодобрение.
 
+### Услуги «под ключ» и платные партнеры (из каталога сервера)
+
+Клиент: `setup_services_list` (услуги и цены), `setup_services_quote` (расчет с тарифом и скидкой), `setup_services_orders`.
+Партнер: `setup_partner_orders`, `setup_partner_order_take`, `setup_partner_order_submit`.
+Админ: `admin_setup_services`, `admin_setup_service_save`, `admin_setup_orders`, `admin_setup_order_resolve`,
+`admin_setup_partners`, `admin_setup_partner_grant`. Изменяющие действия требуют подтверждения.
+
 ## Отчёты о неудачах (телеметрия)
 
 Чтобы мы узнавали, каких возможностей не хватает, при неудаче инструмента отправляется **анонимный**
