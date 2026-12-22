@@ -71,6 +71,17 @@ check("ai_widget_enable без enabled → ошибка до запроса", is
 await call("ai_widget_external", { enabled: true, agentId: "a1", shopAnswers: false });
 check("ai_widget_external → POST /api/bots/ai-widget", last("POST", "/api/bots/ai-widget")?.body?.agentId === "a1");
 
+// guardrail менялся только в кабинете: проверяем, что patch уходит на сервер целиком (схема инструмента - на сервере)
+await call("agent_update", { agentId: "a1", patch: { guardrail: true, citeSources: false } });
+const inv = last("POST", "/api/agent-tools/invoke");
+check("agent_update передаёт guardrail", inv?.body?.name === "agent_update" && inv.body.args.patch.guardrail === true && inv.body.args.patch.citeSources === false);
+check("agent_update описывает guardrail", /guardrail: boolean/.test(tools.find((t) => t.name === "agent_update")?.description ?? ""));
+const BOT = "11111111-1111-1111-1111-111111111111";
+const look = { avatarUrl: "https://cdn.example/a.png", launcherImageUrl: "https://cdn.example/b.png", launcherRadius: 8, inviteAfterScroll: true, bottomBarSelectors: [".bar"] };
+await call("web_widget_settings", { botId: BOT, settings: look });
+const saved = last("PUT", `/api/bots/web/${BOT}/settings`);
+check("web_widget_settings передаёт аватар, картинку кнопки, приглашение и селекторы", JSON.stringify(saved?.body) === JSON.stringify(look));
+
 child.kill(); srv.close();
 if (failed) { console.error(`ai-widget: провалов ${failed}`); process.exit(1); }
 console.log("ai-widget OK");
