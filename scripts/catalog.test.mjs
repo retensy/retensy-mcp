@@ -48,6 +48,19 @@ const AIM = ["ai_manager_list","ai_manager_get","ai_manager_create","ai_manager_
 const aimMerged = mergeTools([], AIM.map((name) => ({ name, description: "d", inputSchema: { type: "object" } })));
 check("ИИ-менеджер: 16 инструментов каталога проходят слияние", AIM.every((n) => aimMerged.some((t) => t.name === n)));
 
+// ---- Мессенджеры и SMS: инструменты тоже из каталога сервера ----
+const MSG = ["messenger_accounts_list","messenger_account_test","send_to_phone","send_templates_list","send_templates_save","send_template_delete","outbound_messages","send_settings_get","send_settings_set"];
+const msgMerged = mergeTools([], MSG.map((name) => ({ name, description: "d", inputSchema: { type: "object" } })));
+check("Мессенджеры/SMS: 9 инструментов каталога проходят слияние", MSG.every((n) => msgMerged.some((t) => t.name === n)));
+{
+  const { annotate, requiredScope } = await import("../src/policy.mjs");
+  const a = Object.fromEntries(MSG.map((n) => [n, annotate({ name: n, description: "d", inputSchema: { type: "object" } })]));
+  check("SMS: send_to_phone и send_template_delete — destructive", a.send_to_phone.annotations.destructiveHint && a.send_template_delete.annotations.destructiveHint);
+  check("SMS: send_templates_save / send_settings_set — не destructive", !a.send_templates_save.annotations.destructiveHint && !a.send_settings_set.annotations.destructiveHint);
+  check("SMS: чтение помечено readOnly", ["messenger_accounts_list","send_templates_list","outbound_messages","send_settings_get"].every((n) => a[n].annotations.readOnlyHint));
+  check("SMS: send_to_phone требует право broadcast, удаление шаблона destructive", requiredScope(a.send_to_phone) === "broadcast" && requiredScope(a.send_template_delete) === "destructive");
+}
+
 // ---- живой сервер ----
 const CATALOG = [
   { name: "list_bots", description: "Список ботов (из каталога)", inputSchema: { type: "object", properties: {}, required: [] } },
