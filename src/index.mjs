@@ -558,6 +558,20 @@ async function apiFile(path_) {
   let name = null; try { name = m ? decodeURIComponent(m[1]) : null; } catch { name = m ? m[1] : null; }
   return { buf: Buffer.from(await res.arrayBuffer()), name, type: (res.headers.get("content-type") || "").split(";")[0] || null };
 }
+/** POST файла: голое «fetch failed» ничего не объясняет - обрыв связи при загрузке, файл мог не дойти. */
+async function uploadFetch(path_, init, fileName) {
+  try {
+    return await fetch(`${BASE}${path_}`, init);
+  } catch (e) {
+    const why = netCause(e);
+    const err = new Error(`Нет связи с сервисом при загрузке файла «${fileName}» (POST ${path_}): ${e?.message || "fetch failed"}${why ? ` [${why}]` : ""}. ` +
+      "Файл, скорее всего, не загружен: повтори вызов. Если он всё же дошёл, получится лишняя копия - её можно удалить.");
+    err.network = true;
+    err.mutating = true;
+    err.netCause = why;
+    throw err;
+  }
+}
 // POST multipart: поле file + текстовые поля.
 async function apiUpload(path_, { buf, fileName, type, fields = {} }) {
   if (!isAuthed()) throw new Error(NO_AUTH_HELP);
@@ -565,7 +579,7 @@ async function apiUpload(path_, { buf, fileName, type, fields = {} }) {
   for (const [k, v] of Object.entries(fields)) if (v != null) form.append(k, String(v));
   form.append("file", new Blob([buf], { type: type || "application/octet-stream" }), fileName);
   const { "Content-Type": _ct, ...headers } = authHeaders();
-  const res = await fetch(`${BASE}${path_}`, { method: "POST", headers, body: form });
+  const res = await uploadFetch(path_, { method: "POST", headers, body: form }, fileName);
   if (!res.ok) await throwFileError(res, "POST", path_);
   const text = await res.text();
   try { return text ? JSON.parse(text) : { ok: true }; } catch { return { ok: true, response: text.slice(0, 300) }; }
@@ -678,7 +692,7 @@ async function uploadMedia({ filePath, url, filename }) {
   else if (cookie) headers.Cookie = cookie;
   const fd = new FormData();
   fd.append("file", new Blob([bytes], { type: mime }), name);
-  const res = await fetch(`${BASE}/api/bots/media`, { method: "POST", headers, body: fd });
+  const res = await uploadFetch("/api/bots/media", { method: "POST", headers, body: fd }, name);
   const text = await res.text();
   let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
@@ -722,7 +736,7 @@ async function uploadSiteAsset(siteId, { filePath, url, quality }) {
   fd.append("files", new Blob([bytes], { type: mime }), safe);
   fd.append("dir", "assets");
   if (quality === "original") fd.append("quality", "original");
-  const res = await fetch(`${BASE}/api/bots/pages/${siteId}/upload`, { method: "POST", headers, body: fd });
+  const res = await uploadFetch(`/api/bots/pages/${siteId}/upload`, { method: "POST", headers, body: fd }, name);
   const text = await res.text();
   let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
