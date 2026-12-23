@@ -90,7 +90,7 @@ await call("agent_update", { agentId: "a1", patch: { guardrail: true, citeSource
 const inv = last("POST", "/api/agent-tools/invoke");
 check("agent_update передаёт guardrail", inv?.body?.name === "agent_update" && inv.body.args.patch.guardrail === true && inv.body.args.patch.citeSources === false);
 check("agent_update описывает guardrail", /guardrail: boolean/.test(tools.find((t) => t.name === "agent_update")?.description ?? ""));
-check("agent_update описывает voiceInput и photoInput", /voiceInput: boolean.*photoInput: boolean/.test(tools.find((t) => t.name === "agent_update")?.description ?? ""));
+check("agent_update описывает voiceInput и photoInput", /voiceInput: boolean.*расшифровка расходует ИИ-лимит.*photoInput: boolean/.test(tools.find((t) => t.name === "agent_update")?.description ?? ""));
 const BOT = "11111111-1111-1111-1111-111111111111";
 const look = { avatarUrl: "https://cdn.example/a.png", launcherImageUrl: "https://cdn.example/b.png", launcherRadius: 8, inviteAfterScroll: true, bottomBarSelectors: [".bar"] };
 await call("web_widget_settings", { botId: BOT, settings: look });

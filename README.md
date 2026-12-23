@@ -256,7 +256,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `agent_list()` | список ИИ-агентов (id, имя, статус) |
 | `agent_get(agentId)` | настройки агента: язык, тон, длина/формат ответа, инструкции, темы, `kbId` базы знаний, статус |
 | `agent_create(name?, description?)` | создать агента; вместе с ним создаётся база знаний (`kbId` в ответе) |
-| `agent_update(agentId, patch)` | частично изменить настройки (`patch` — только меняемые поля: `tone`, `language`, `instructions`, `voiceInput` (понимать голосовые), `photoInput` (понимать фото) и т.п.) |
+| `agent_update(agentId, patch)` | частично изменить настройки (`patch` — только меняемые поля: `tone`, `language`, `instructions`, `voiceInput` (понимать голосовые, расходует ИИ-лимит), `photoInput` (понимать фото) и т.п.) |
 | `agent_publish(agentId)` | опубликовать; 409 `CHECKLIST_FAILED`, если агент не готов |
 | `agent_health(agentId)` | счётчики документов/фрагментов базы знаний |
 | `agent_test_chat(agentId, question, history?)` | проверить ответ в песочнице (**тратит бюджет ИИ** — не вызывай массово) |
