@@ -206,7 +206,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `edit_graph_live(graphId, graphFile\|graph\|nodes,edges)` | правка живого графа НА МЕСТЕ + авто-бэкап (рекомендуется для прода) |
 | `patch_graph(graphId, replacements)` | строковые замены в JSON графа на сервере (для больших/живых графов) |
 | `dry_run(graphId, kind, value)` | прогон без публикации |
-| `publish_graph(graphId, secondary?)` | публикация (вернёт `errors[]` при провале); `secondary: true` — дополнительный сценарий рядом с основным (запускают VK-лендинги и ссылки с `targetGraphId`) |
+| `publish_graph(graphId, secondary?)` | публикация (вернёт `errors[]` при провале, `replaced` и `message`, если заменён другой сценарий бота); `secondary: true` — дополнительный сценарий рядом с основным (запускают VK-лендинги и ссылки с `targetGraphId`) |
 | `unpublish_graph(graphId)` | снять дополнительный сценарий с публикации (основной — 409) |
 | `graph_versions_list(graphId, [version], [compareTo])` | история версий сценария (снимки при публикации, правках живого графа, ручные); с `version:N` — сравнение с текущим графом или другой версией (`compareTo`). Право `read` |
 | `graph_version_rollback(graphId, version)` | откат сценария на версию = публикация снимка (проверки как у `edit_graph_live`, текущее состояние сохраняется отдельной версией). Право `write:bots` |
@@ -215,7 +215,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `create_graph_from_template(botId, templateId, name)` | граф из шаблона (DRAFT) |
 | `clone_graph(graphId)` | копия графа в новый DRAFT |
 | `rename_graph(graphId, name)` | переименовать сценарий |
-| `set_active_graph(botId, graphId)` | переключить активный (живой) граф бота |
+| `set_active_graph(botId, graphId)` | переключить активный (живой) граф бота; ответ называет прежний основной |
 | `delete_graph(graphId)` | удалить граф (активный — нельзя, 409) |
 | `upload_file(path\|url)` | загрузить файл в /bots/files → публичный `url` для медиа-карточки |
 | `list_files()` | файлы библиотеки /bots/files + использовано/лимит байт |

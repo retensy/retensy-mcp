@@ -29,6 +29,8 @@ const srv = http.createServer((req, res) => {
       return json(200, { id: "cal", name: "Клиника", zone: "Europe/Moscow", slotMinutes: 30, hours: [{ day: 1, from: "09:00", to: "18:00" }], exceptions: [] });
     }
     if (req.method === "POST" && req.url.endsWith("/bookings") && body?.slotAt?.startsWith("2026-10-12T16")) return json(409, { error: "CONFLICT: слот уже занят" });
+    if (req.url.endsWith("/active-graph")) return json(200, { publishedGraphId: body.graphId, errors: [], warnings: [], replaced: { name: "Первый", savedAsGraphId: "old", savedAsName: "Первый" }, message: "Основным стал сценарий «Второй» вместо «Первый»" });
+    if (/\/graphs\/[^/]+\/publish$/.test(req.url)) return json(200, { publishedGraphId: "live", errors: [], warnings: [], replaced: { name: "Первый", savedAsGraphId: "old", savedAsName: "Первый (была активной до 23.12.2026)" }, message: "Сценарий «Второй» стал основным вместо «Первый»" });
     json(200, { ok: true, id: "x1" });
   });
 });
@@ -70,6 +72,10 @@ await call("publish_graph", { graphId: G, secondary: true });
 check("publish_graph secondary:true → invoke graph_publish с secondary", seen.some((s) => s.url === "/api/agent-tools/invoke" && s.body?.name === "graph_publish" && s.body.args?.graphId === G && s.body.args.secondary === true));
 await call("publish_graph", { graphId: N });
 check("publish_graph без secondary → invoke graph_publish, прямого POST нет", seen.some((s) => s.url === "/api/agent-tools/invoke" && s.body?.name === "graph_publish" && s.body.args?.graphId === N) && !req("POST", `/api/bots/graphs/${N}/publish`));
+const sw = await call("set_active_graph", { botId: B, graphId: N });
+check("set_active_graph называет прежний основной сценарий", /вместо «Первый»/.test(textOf(sw)) && !isErr(sw));
+const imp = await call("import_funnel", { botId: B, name: "Второй", dryRun: false, graph: { name: "Второй", nodes: [{ id: G, type: "END", config: {}, position: { x: 0, y: 0 } }], edges: [] } });
+check("import_funnel называет замененный сценарий", /вместо «Первый»/.test(textOf(imp)));
 await call("unpublish_graph", { graphId: G });
 check("unpublish_graph → POST /unpublish", !!req("POST", `/api/bots/graphs/${G}/unpublish`));
 check("unpublish_graph graphId не UUID — ошибка до запроса", isErr(await call("unpublish_graph", { graphId: "g1" })) && none("/graphs/g1/"));
