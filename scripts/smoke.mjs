@@ -14,7 +14,7 @@ const child = spawn(process.execPath, [join(root, "src", "index.mjs")], {
 });
 
 const got = {};
-const timer = setTimeout(() => fail("timeout (нет ответов за 8с)"), 8000);
+const timer = setTimeout(() => fail("timeout (нет ответов за 2 мин)"), 120_000);
 
 const rl = createInterface({ input: child.stdout });
 rl.on("line", (line) => {

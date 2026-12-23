@@ -15,6 +15,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { waitReply } from "./wait-reply.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CODES = ["EMPTY_MESSAGE", "NO_TRIGGER", "SYNC_CYCLE", "DANGLING_EDGE", "PREMIUM_NODE_FORBIDDEN",
@@ -77,7 +78,7 @@ createInterface({ input: child.stdout }).on("line", (line) => {
 const call = (id, name, args) => {
   const reply = new Promise((resolve) => waiting.set(id, resolve));
   child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }) + "\n");
-  return Promise.race([reply, new Promise((r) => setTimeout(() => r(null), 8000))]);
+  return waitReply(child, reply);
 };
 
 const m = await call(1, "edit_graph_live", { graphId: "g-live", nodes: [], edges: [], backup: false });

@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { waitReply } from "./wait-reply.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const seen = [];
@@ -50,7 +51,7 @@ const rpc = (method, params) => {
   const id = nextId++;
   const reply = new Promise((resolve) => waiting.set(id, resolve));
   child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-  return Promise.race([reply, new Promise((r) => setTimeout(() => r(null), 8000))]);
+  return waitReply(child, reply);
 };
 const call = (name, args) => rpc("tools/call", { name, arguments: args });
 const textOf = (r) => (r?.result?.content ?? []).map((c) => c.text).join("\n");

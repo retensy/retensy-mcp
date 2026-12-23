@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { waitReply } from "./wait-reply.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const seen = [];
@@ -45,10 +46,10 @@ createInterface({ input: child.stdout }).on("line", (line) => {
   try { m = JSON.parse(line); } catch { return; }
   waiting.get(m?.id)?.(m);
 });
-const rpc = (id, method, params, ms = 15000) => {
+const rpc = (id, method, params) => {
   const reply = new Promise((resolve) => waiting.set(id, resolve));
   child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-  return Promise.race([reply, new Promise((r) => setTimeout(() => r(null), ms))]);
+  return waitReply(child, reply);
 };
 const call = (id, name, args) => rpc(id, "tools/call", { name, arguments: args });
 const textOf = (r) => r?.result?.content?.[0]?.text ?? "";

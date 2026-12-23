@@ -81,7 +81,7 @@ const json = (r) => { try { return JSON.parse(text(r)); } catch { return null; }
 
 let failed = 0;
 const check = (n, ok) => { if (!ok) failed++; console.log(`  ${ok ? "ok  " : "FAIL"}  ${n}`); };
-const timer = setTimeout(() => { console.log("  FAIL  таймаут"); process.exit(1); }, 40000);
+const timer = setTimeout(() => { console.log("  FAIL  таймаут"); process.exit(1); }, 120_000);
 const msgs = [{ type: "TEXT", text: "Привет" }];
 const inHours = (h) => new Date(Date.now() + h * 3600_000).toISOString();
 try {

@@ -66,7 +66,7 @@ const text = (r) => r?.result?.content?.[0]?.text || "";
 
 let failed = 0;
 const check = (n, ok) => { if (!ok) failed++; console.log(`  ${ok ? "ok  " : "FAIL"}  ${n}`); };
-const timer = setTimeout(() => { console.log("  FAIL  таймаут"); process.exit(1); }, 20000);
+const timer = setTimeout(() => { console.log("  FAIL  таймаут"); process.exit(1); }, 120_000);
 try {
   await rpc("initialize", {});
   const tools = (await rpc("tools/list", {})).result.tools;

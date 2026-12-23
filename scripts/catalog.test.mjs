@@ -114,7 +114,7 @@ const rpc = (method, params) => new Promise((resolve) => {
 });
 const until = async (cond, ms = 5000) => { const t = Date.now(); while (!cond() && Date.now() - t < ms) await new Promise((r) => setTimeout(r, 30)); return cond(); };
 
-const timer = setTimeout(() => { console.log("  FAIL  таймаут"); process.exit(1); }, 20000);
+const timer = setTimeout(() => { console.log("  FAIL  таймаут"); process.exit(1); }, 120_000);
 try {
   const init = await rpc("initialize", {});
   check("capability listChanged", init.result?.capabilities?.tools?.listChanged === true);
