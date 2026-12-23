@@ -587,9 +587,9 @@ RETENSY_MCP_TOKEN=zmcp_... node src/index.mjs   # стартует stdio MCP-с�
 Админ: `admin_setup_services`, `admin_setup_service_save`, `admin_setup_orders`, `admin_setup_order_resolve`,
 `admin_setup_partners`, `admin_setup_partner_grant`. Изменяющие действия требуют подтверждения.
 
-White-label партнера (свой домен и бренд): `setup_partner_wl_status`, `setup_partner_wl_domain_add`,
+Кабинет на своем домене (входит в партнерство): `setup_partner_wl_status`, `setup_partner_wl_domain_add`,
 `setup_partner_wl_domain_check`, `setup_partner_wl_domain_remove`, `setup_partner_wl_brand_set`,
-`setup_partner_wl_clients`. Покупка уровня - только в кабинете.
+`setup_partner_wl_clients`. Отдельной оплаты нет.
 
 ## Отчёты о неудачах (телеметрия)
 
