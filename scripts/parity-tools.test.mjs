@@ -113,6 +113,16 @@ check("booking_calendar_update: pageDays=40 — ошибка", isErr(await call(
 check("booking_calendar_delete без confirm — ошибка", isErr(await call("booking_calendar_delete", { calendarId: C })) && !req("DELETE", calPath));
 await call("booking_calendar_delete", { calendarId: C, confirm: true });
 check("booking_calendar_delete confirm → DELETE", !!req("DELETE", calPath));
+await call("booking_waitlist", { calendarId: C });
+check("booking_waitlist → GET", !!req("GET", `${calPath}/waitlist`));
+await call("booking_calendar_create", { name: "Йога", capacity: 10, waitlist: true, selfManage: false, selfManageHours: 12, meetingTypes: [{ name: "Группа", durationMinutes: 60, capacity: 8 }] });
+const groupCal = seen.filter((r) => r.method === "POST" && r.url === "/api/bots/booking/calendars").at(-1)?.body;
+check("booking_calendar_create: места, лист ожидания, самостоятельное изменение", groupCal?.capacity === 10 && groupCal?.waitlist === true && groupCal?.selfManage === false && groupCal?.selfManageHours === 12 && groupCal?.meetingTypes?.[0]?.capacity === 8);
+check("capacity вне 1–500 — ошибка", isErr(await call("booking_calendar_create", { name: "x", capacity: 0 })));
+await call("site_leads", { siteId: S, due: "today" });
+check("site_leads due=today", !!req("GET", `/api/bots/pages/${S}/leads?due=today`));
+await call("site_lead_status", { siteId: S, leadId: L, nextActionAt: "2026-12-25T10:00:00+03:00" });
+check("site_lead_status nextActionAt без пояса — ошибка", isErr(await call("site_lead_status", { siteId: S, leadId: L, nextActionAt: "2026-12-25T10:00" })));
 await call("booking_slots", { calendarId: C, from: "2026-10-12", to: "2026-10-14", limit: 10 });
 check("booking_slots → GET ?from&to&limit", !!req("GET", `${calPath}/slots?from=2026-10-12&to=2026-10-14&limit=10`));
 check("booking_slots кривая дата — ошибка", isErr(await call("booking_slots", { calendarId: C, from: "12.10.2026" })));

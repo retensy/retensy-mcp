@@ -289,7 +289,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `web_widget_settings(botId, settings?)` | вид чат-виджета: кнопка (цвет, значок, своя картинка, скругление), подпись, подсказки, аватар, приглашение, нижние панели; прочитать / изменить (поля накладываются на текущие) |
 | `integration_update(connectionId, title?, creds?)` | переименовать подключение или заменить ключи |
 | `integration_calls(connectionId?, ok?, limit?)` | журнал вызовов внешних сервисов из сценариев (ошибки, попытки, runId) |
-| `site_lead_status(siteId, leadId, status?, nextAction?, rejectReason?)` | статус заявки сайта: `NEW`\|`IN_PROGRESS`\|`DONE`\|`REJECTED` (фильтр — `site_leads(status)`), следующее действие (до 200 знаков) и причина отказа (до 300); пустая строка очищает |
+| `site_lead_status(siteId, leadId, status?, nextAction?, nextActionAt?, rejectReason?)` | статус заявки сайта: `NEW`\|`IN_PROGRESS`\|`DONE`\|`REJECTED` (фильтр — `site_leads(status)`), следующее действие (до 200 знаков) и причина отказа (до 300); пустая строка очищает |
 | `bot_rename(botId, name)` / `bot_change_token(botId, token)` | переименовать бота (пустое имя — `@username`) / сменить токен после перевыпуска |
 | `bot_channel_list(botId)` / `bot_channel_add(botId, token, name?)` / `bot_channel_delete(botId, channelId, confirm:true)` | дополнительные Telegram-боты (мультиканальность); каналы/группы для постинга — `list_channels` |
 | `link_create(botId, name?, targetNodeId?)` / `link_delete(linkId, confirm:true)` | стартовая ссылка (диплинк на узел) / удаление; список — `list_links` |
@@ -309,6 +309,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `booking_calendar_site(calendarId)` / `booking_calendar_site_link(calendarId, siteId)` | сайт под запись (шаблон `booking-starter`, слаг календаря в блоках) / привязать готовый сайт; в кабинете `/sites?tab=booking`. Предоплата записи: `booking_calendar_update(calendarId, prepayment:{enabled, amount})` (нужна ЮKassa) |
 | `event_seating_get(eventId)` / `event_seating_set(eventId, mode, zones?, rows?)` / `event_seats(eventId)` | схема зала события (зоны с ценами, ряды, места `A-1`) и занятость `sold`/`held`; `mode:"general"` — вход без мест; кабинет `/sites?tab=tickets` |
 | `event_site(eventId)` / `event_site_link(eventId, siteId)` | сайт под событие (шаблон `event-starter`) / привязать готовый; сканер входа `/sites?tab=scanner` |
+| `booking_waitlist(calendarId)` | кто ждёт свободное время: контакт, дни, статус; включается полем `waitlist` календаря |
 | `booking_slots(calendarId, from?, to?, limit?)` | свободные слоты `[{at, label}]`, даты ГГГГ-ММ-ДД в зоне календаря |
 | `booking_list(calendarId, from?, pendingOnly?)` / `booking_create(calendarId, slotAt, name?, phone?, email?, comment?, customAnswers?, meetingTypeId?)` / `booking_cancel(calendarId, bookingId)` | брони: список (или только ждущие подтверждения) / ручная запись (занятый слот — ошибка «занят») / отмена |
 | `booking_confirm(calendarId, bookingId)` / `booking_reject(calendarId, bookingId)` | подтвердить/отклонить бронь при `confirmationMode:"MANUAL"` (прочие поля календаря: `breaks`, `meetingTypes`, буферы, `horizonDays`, `intakeFields`, `notifyOwner`, `slug`+`enabled` — публичная ссылка `/book/<slug>` — в `booking_calendar_create`/`_update`) |

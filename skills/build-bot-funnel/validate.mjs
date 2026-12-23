@@ -78,7 +78,7 @@ const ACTION_KINDS = new Set([
   "group_unban", "group_kick", "group_approve", "group_decline",
   "invite_link_create", "invite_link_revoke", "subscription_extend", "subscription_check",
   "yookassa_charge_saved",
-  "booking_slots", "booking_book", "booking_cancel", "lead_link_contact", "sla_check",
+  "booking_slots", "booking_book", "booking_cancel", "booking_reschedule", "booking_waitlist", "lead_link_contact", "sla_check",
   "call_scenario",
   "publish_post", "chain_enqueue", "start_broadcast",
   "send_email",
@@ -530,7 +530,7 @@ for (const n of nodes) {
           warns.push(`${who}: kind «${a.kind}» (#${i + 1}) не из встроенного списка — допустим, только если он есть в actions[].kind провайдера в integration_catalog.`);
           return;
         }
-        if (["booking_slots", "booking_book"].includes(a.kind) && blank(a.calendarId))
+        if (["booking_slots", "booking_book", "booking_reschedule", "booking_waitlist"].includes(a.kind) && blank(a.calendarId))
           errors.push(`ACTION_BOOKING_NO_CALENDAR: ${who} — ${a.kind} требует calendarId (booking_calendar_list).`);
         if (["booking_slots", "booking_book"].includes(a.kind) && !blank(a.saveTo) && !VAR_RE.test(String(a.saveTo)))
           errors.push(`ACTION_BAD_KEY: ${who} — ${a.kind}.saveTo ∈ [a-z_][a-z0-9_]{0,63}.`);
