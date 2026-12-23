@@ -22,6 +22,7 @@
  *   RETENSY_MCP_AUTOUPDATE=0           — не обновлять пакет автоматически
  */
 
+import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { validateAgentTools } from "./agent-tools.mjs";
@@ -1089,7 +1090,7 @@ function calendarBody(a, base = {}) {
       if (!name) throw new Error(`meetingTypes[${i}].name обязателен.`);
       const dur = Number(m?.durationMinutes);
       if (!Number.isInteger(dur) || dur < 5 || dur > 1440) throw new Error(`meetingTypes[${i}].durationMinutes — целое от 5 до 1440.`);
-      const id = m?.id ? uuidArg(m.id, `meetingTypes[${i}].id`) : crypto.randomUUID();
+      const id = m?.id ? uuidArg(m.id, `meetingTypes[${i}].id`) : randomUUID();
       const cap = m?.capacity == null ? null : Number(m.capacity);
       if (cap !== null && (!Number.isInteger(cap) || cap < 1 || cap > 500)) throw new Error(`meetingTypes[${i}].capacity — целое от 1 до 500.`);
       return { id, name, durationMinutes: dur, ...(cap !== null ? { capacity: cap } : {}) };
