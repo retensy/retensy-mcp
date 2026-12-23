@@ -171,6 +171,11 @@ check("bot_delete → invoke bot_delete (подтверждение решает
 await call("bot_delete", { botId: B, confirmToken: "t1" });
 check("bot_delete: confirmToken клиента на сервер не уходит", seen.some((s) => s.url === "/api/agent-tools/invoke" && s.body?.name === "bot_delete") && !seen.some((s) => s.body?.args?.confirmToken));
 
+await call("site_analytics", { siteId: B, utm_source: "vk", utm_campaign: "(none)" });
+check("site_analytics → фильтр по меткам в запросе", !!req("GET", `/api/bots/pages/${B}/analytics?utm_source=vk&utm_campaign=(none)`));
+await call("site_analytics_events", { siteId: B, utm_medium: "c p&c", size: 10 });
+check("site_analytics_events → метка кодируется", !!req("GET", `/api/bots/pages/${B}/analytics/events?size=10&utm_medium=c%20p%26c`));
+
 child.kill(); srv.close();
 if (failed) { console.error(`parity-tools: провалов ${failed}`); process.exit(1); }
 console.log("parity-tools OK");
