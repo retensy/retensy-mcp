@@ -305,7 +305,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `bot_user_reset(botId, chatId, confirm:true)` | сбросить сессию подписчика: позиция, метки, переменные (для повторного теста воронки) |
 | `booking_calendar_list()` / `booking_calendar_get(calendarId)` | календари записи (id → `calendarId` действий сценария `booking_*`) |
 | `booking_calendar_create(name, zone?, slotMinutes?, hours?, exceptions?, botId?)` | новый календарь: окна `{day:1–7, from:"HH:mm", to:"HH:mm"}`, исключения `{date, from?, to?}` |
-| `booking_calendar_update(calendarId, …поля)` / `booking_calendar_delete(calendarId, confirm:true)` | правка (поля накладываются на текущие) / удаление |
+| `booking_calendar_update(calendarId, …поля)` / `booking_calendar_delete(calendarId, confirm:true)` | правка (поля накладываются на текущие; refundOnCancel и refundHours - возврат предоплаты при отмене клиентом) / удаление |
 | `booking_calendar_site(calendarId)` / `booking_calendar_site_link(calendarId, siteId)` | сайт под запись (шаблон `booking-starter`, слаг календаря в блоках) / привязать готовый сайт; в кабинете `/sites?tab=booking`. Предоплата записи: `booking_calendar_update(calendarId, prepayment:{enabled, amount})` (нужна ЮKassa) |
 | `event_seating_get(eventId)` / `event_seating_set(eventId, mode, zones?, rows?)` / `event_seats(eventId)` | схема зала события (зоны с ценами, ряды, места `A-1`) и занятость `sold`/`held`; `mode:"general"` — вход без мест; кабинет `/sites?tab=tickets` |
 | `event_site(eventId)` / `event_site_link(eventId, siteId)` | сайт под событие (шаблон `event-starter`) / привязать готовый; сканер входа `/sites?tab=scanner` |

@@ -1106,7 +1106,8 @@ function calendarBody(a, base = {}) {
   if (a.minNoticeMinutes != null) b.minNoticeMinutes = intRange(a.minNoticeMinutes, "minNoticeMinutes", 0, 10080);
   if (a.capacity != null) b.capacity = intRange(a.capacity, "capacity", 1, 500);
   if (a.selfManageHours != null) b.selfManageHours = intRange(a.selfManageHours, "selfManageHours", 0, 720);
-  for (const k of ["selfManage", "waitlist"]) if (a[k] != null) b[k] = a[k] === true;
+  for (const k of ["selfManage", "waitlist", "refundOnCancel"]) if (a[k] != null) b[k] = a[k] === true;
+  if (a.refundHours != null) b.refundHours = intRange(a.refundHours, "refundHours", 0, 720);
   if (a.horizonDays != null) b.horizonDays = intRange(a.horizonDays, "horizonDays", 1, 366);
   if (a.intakeFields != null) {
     if (!Array.isArray(a.intakeFields)) throw new Error("intakeFields — массив [{key, label, type: text|phone|email|textarea|select|checkbox|consent, required?, placeholder?, options?, text?}].");
@@ -1435,8 +1436,10 @@ const BOOKING_CAL_EXTRA_PROPS = {
   bufferAfterMinutes: { type: "number", description: "Буфер после брони, 0–240 мин (по умолчанию 0)" },
   minNoticeMinutes: { type: "number", description: "Не раньше чем через N минут от «сейчас», 0–10080 (по умолчанию 0)" },
   capacity: { type: "number", description: "Мест на одно время для групповых занятий, 1–500 (по умолчанию 1). У типа встречи может быть своё число: meetingTypes[].capacity" },
-  selfManage: { type: "boolean", description: "Клиент сам переносит и отменяет запись по личной ссылке manageUrl (у нового календаря включено, у старых — выключено). Оплаченную запись можно только перенести; при MANUAL — только отменить" },
+  selfManage: { type: "boolean", description: "Клиент сам переносит и отменяет запись по личной ссылке manageUrl (у нового календаря включено, у старых — выключено). Оплаченную запись можно перенести, а отменить — только при refundOnCancel; при MANUAL — только отменить" },
   selfManageHours: { type: "number", description: "За сколько часов до начала закрывать изменения, 0–720 (по умолчанию 2)" },
+  refundOnCancel: { type: "boolean", description: "Возвращать предоплату полностью, когда клиент отменяет запись по ссылке manageUrl. Работает только с prepayment и selfManage. У нового календаря включено, у старых — выключено. Действует для записей, оформленных после включения; перенос денег не возвращает" },
+  refundHours: { type: "number", description: "Полный возврат, если до начала больше стольких часов, 0–720 (по умолчанию 24). Позже срока автоматического возврата нет — решает владелец" },
   waitlist: { type: "boolean", description: "Лист ожидания: кнопка «Сообщить, если освободится» на странице записи (по умолчанию выключен). Освободилось время — одно письмо первому в очереди, через 30 минут следующему; ночью не пишем. Кто ждёт — booking_waitlist" },
   horizonDays: { type: "number", description: "Горизонт записи в днях от сегодня, 1–366 (по умолчанию 62)" },
   intakeFields: { type: "array", description: "Поля формы клиента (описательно — не ограничивает, что принимает booking_create/публичная форма)", items: { type: "object", properties: { key: { type: "string", description: "латиница/цифры/_" }, label: { type: "string" }, type: { type: "string", enum: ["text", "phone", "email", "textarea", "select", "checkbox", "consent"] }, required: { type: "boolean" }, placeholder: { type: "string" }, options: { type: "array", items: { type: "string" }, description: "select: варианты" }, text: { type: "string", description: "consent: текст галочки, можно <a href> на документы; пусто - по умолчанию со ссылками на политику и согласие сайта" } }, required: ["key", "label", "type"] } },

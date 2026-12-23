@@ -120,6 +120,10 @@ await call("booking_calendar_create", { name: "Йога", capacity: 10, waitlist
 const groupCal = seen.filter((r) => r.method === "POST" && r.url === "/api/bots/booking/calendars").at(-1)?.body;
 check("booking_calendar_create: места, лист ожидания, самостоятельное изменение", groupCal?.capacity === 10 && groupCal?.waitlist === true && groupCal?.selfManage === false && groupCal?.selfManageHours === 12 && groupCal?.meetingTypes?.[0]?.capacity === 8);
 check("capacity вне 1–500 — ошибка", isErr(await call("booking_calendar_create", { name: "x", capacity: 0 })));
+await call("booking_calendar_update", { calendarId: C, refundOnCancel: true, refundHours: 48 });
+const rf = seen.filter((s) => s.method === "PUT" && s.url === calPath).at(-1)?.body;
+check("booking_calendar_update: refundOnCancel/refundHours доходят до PUT", rf?.refundOnCancel === true && rf?.refundHours === 48);
+check("refundHours вне 0–720 — ошибка", isErr(await call("booking_calendar_update", { calendarId: C, refundHours: 721 })));
 await call("site_leads", { siteId: S, due: "today" });
 check("site_leads due=today", !!req("GET", `/api/bots/pages/${S}/leads?due=today`));
 await call("site_lead_status", { siteId: S, leadId: L, nextActionAt: "2026-12-25T10:00:00+03:00" });
