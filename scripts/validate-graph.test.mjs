@@ -74,6 +74,12 @@ for (const code of ["PUBLISH_NO_DESTINATION", "CHAIN_ENQUEUE_BAD_CHAIN", "CHAIN_
 const pubOk = node("ACTIONS", { actions: [{ kind: "publish_post", target: "vk", accountId: "a1", text: "x" }, { kind: "chain_enqueue", chainId: randomUUID(), text: "y" }] });
 check("публикации: корректные действия проходят", run([trig, pubOk], [edge(trig, pubOk)]).code === 0);
 
+// issue_promo
+const prBad = node("ACTIONS", { actions: [{ kind: "issue_promo", discount: "percent", value: 150, saveTo: "Код" }] });
+const prb = run([trig, prBad], [edge(trig, prBad)]);
+for (const code of ["ACTION_PROMO_BAD_TERMS", "ACTION_BAD_KEY"]) check(`issue_promo — ${code}`, prb.out.includes(code));
+const prOk = node("ACTIONS", { actions: [{ kind: "issue_promo", discount: "percent", value: "10", days: 30, saveTo: "promo_code" }] });
+check("issue_promo: корректное действие проходит", run([trig, prOk], [edge(trig, prOk)]).code === 0);
 // start_broadcast и TRIGGER_BOOKING
 const bcBad = node("ACTIONS", { actions: [{ kind: "start_broadcast", draftId: "nope", segmentId: "x", minIntervalHours: 0 }] });
 const bcb = run([trig, bcBad], [edge(trig, bcBad)]);

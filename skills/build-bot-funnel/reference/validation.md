@@ -97,6 +97,7 @@
 - `TRIGGER_LINK_CLICK`: `sourceNodeId` (если задан) - UUID шага (`LINK_CLICK_BAD_SOURCE`), `buttonIdx` (если задан) - целое 0..99 (`LINK_CLICK_BAD_BUTTON`).
 - `start_broadcast` (в `ACTIONS`): `draftId` UUID (`BROADCAST_BAD_DRAFT`), `segmentId` UUID или пусто (`BROADCAST_BAD_SEGMENT`),
   `minIntervalHours` целое 1..720 (`BROADCAST_BAD_INTERVAL`).
+- `issue_promo` (в `ACTIONS`): `discount` percent|fixed, `value` больше 0 (процент до 100), `days` целое или пусто (`ACTION_PROMO_BAD_TERMS`), `saveTo` `[a-z_][a-z0-9_]*` (`ACTION_BAD_KEY`).
 - `TRIGGER_PAYMENT`: обязательных полей нет. Фильтры `minAmount`/`descriptionContains`
   необязательны, но **без них сценарий стартует на КАЖДУЮ оплату в кассе**, включая продажи
   мимо бота. Валидатор это не блокирует (бэкенд тоже) — следи сам.

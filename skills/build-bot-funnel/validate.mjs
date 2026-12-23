@@ -80,7 +80,7 @@ const ACTION_KINDS = new Set([
   "yookassa_charge_saved",
   "booking_slots", "booking_book", "booking_cancel", "booking_reschedule", "booking_waitlist", "lead_link_contact", "sla_check",
   "call_scenario",
-  "publish_post", "chain_enqueue", "start_broadcast",
+  "publish_post", "chain_enqueue", "start_broadcast", "issue_promo",
   "send_email",
   // Integration Core (провайдеры из integration_catalog) — бэкенд узнаёт их через реестр, здесь — известные:
   "meta_capi_event",
@@ -550,6 +550,14 @@ for (const n of nodes) {
             errors.push(`BROADCAST_BAD_INTERVAL: ${who} — start_broadcast.minIntervalHours — целое 1..720 (по умолчанию 24).`);
           if (a.idempotencyKey != null && (typeof a.idempotencyKey !== "string" || a.idempotencyKey.length > 100))
             errors.push(`${who}: start_broadcast.idempotencyKey — строка до 100 символов.`);
+        }
+        if (a.kind === "issue_promo") {
+          const num = (v) => (blank(v) ? null : Number(String(v).replace(",", ".").replace(/ /g, "")));
+          const kind = blank(a.discount) ? "percent" : a.discount, value = num(a.value), days = num(a.days), min = num(a.minOrder);
+          if (!["percent", "fixed"].includes(kind) || !(value > 0) || (kind === "percent" && value > 100) || (days != null && !(Number.isInteger(days) && days >= 0 && days <= 3650)) || (min != null && !(min >= 0)))
+            errors.push(`ACTION_PROMO_BAD_TERMS: ${who} — issue_promo: discount percent|fixed, value больше 0 (процент до 100), days — целое число дней или пусто, minOrder — число или пусто.`);
+          if (!blank(a.saveTo) && !/^[a-z_][a-z0-9_]{0,50}$/.test(String(a.saveTo)))
+            errors.push(`ACTION_BAD_KEY: ${who} — issue_promo.saveTo: латиница в нижнем регистре, цифры и _.`);
         }
         if (a.kind === "chain_enqueue") {
           if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(a.chainId || "").trim()))
