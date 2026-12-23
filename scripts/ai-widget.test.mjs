@@ -58,6 +58,20 @@ const check = (name, cond) => { console.log(`${cond ? "  ok " : "  FAIL"} ${name
 const last = (method, url) => seen.filter((s) => s.method === method && s.url === url).at(-1);
 
 const tools = (await rpc("tools/list", {}))?.result?.tools ?? [];
+
+{
+  const siteUrl = "/api/bots/ai-widget/site/s1";
+  const r = await call("ai_widget_enable", { siteId: "s1", enabled: true, caption: "Помощник", quickReplies: ["Доставка"], quickRepliesStayVisible: false, confirm: true });
+  const body = last("PUT", siteUrl)?.body;
+  check("ai_widget_enable отправляет поля вида без confirm", !isErr(r) && body?.caption === "Помощник" && body?.quickReplies?.[0] === "Доставка" && body?.quickRepliesStayVisible === false && !("confirm" in body));
+  const before = seen.length;
+  const bad = await call("ai_widget_enable", { siteId: "s1", enabled: true, captoin: "x" });
+  check("незнакомое поле — ошибка с именем, без запроса", isErr(bad) && textOf(bad).includes("captoin") && seen.length === before);
+  const badSettings = await call("web_widget_settings", { botId: "6f1f9a3e-6c3b-4a7e-9d2e-0b9a2f6f1c11", settings: { captoin: "x" } });
+  check("web_widget_settings: о незнакомом поле предупреждает", !isErr(badSettings) && textOf(badSettings).includes("captoin"));
+  const warned = await call("ai_packs", { lishnee: 1 });
+  check("прочие инструменты только предупреждают", !isErr(warned) && textOf(warned).includes("lishnee"));
+}
 for (const n of ["ai_widget_get", "ai_widget_enable", "ai_widget_external"]) check(`tools/list содержит ${n}`, tools.some((t) => t.name === n));
 check("agent_update описывает shop", /shop: \{enabled/.test(tools.find((t) => t.name === "agent_update")?.description ?? ""));
 
