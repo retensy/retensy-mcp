@@ -286,7 +286,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `bot_runs(botId` или `runId)` | журнал прогонов бота / один прогон с шагами (статус `PARTIAL` — «завершён с ошибками») |
 | `scenario_runs(graphId, page?, size?)` | журнал прогонов одного сценария, включая headless (вебхук, заявки сайта, `TRIGGER_SCHEDULE`) |
 | `bot_delete(botId, confirm:true)` | удалить бота навсегда (только по явной просьбе) |
-| `web_widget_settings(botId, settings?)` | вид чат-виджета: кнопка (цвет, значок, своя картинка, скругление), подпись, подсказки, аватар, приглашение, нижние панели; прочитать / изменить (поля накладываются на текущие) |
+| `web_widget_settings(botId, settings?)` | вид чат-виджета: кнопка (цвет, значок, своя картинка, скругление), подпись, подсказки, аватар, приглашение, нижние панели, окно на телефоне (`mobileLayout`: full/card), страницы без чата (`hiddenUrlMasks`); прочитать / изменить (поля накладываются на текущие) |
 | `integration_update(connectionId, title?, creds?)` | переименовать подключение или заменить ключи |
 | `integration_calls(connectionId?, ok?, limit?)` | журнал вызовов внешних сервисов из сценариев (ошибки, попытки, runId) |
 | `site_lead_status(siteId, leadId, status?, nextAction?, nextActionAt?, rejectReason?)` | статус заявки сайта: `NEW`\|`IN_PROGRESS`\|`DONE`\|`REJECTED` (фильтр — `site_leads(status)`), следующее действие (до 200 знаков) и причина отказа (до 300); пустая строка очищает |
