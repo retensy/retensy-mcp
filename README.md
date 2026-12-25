@@ -236,7 +236,7 @@ MCP-сервер (+ скилл для Claude Code) для **сборки и пу
 | `site_upload_asset(siteId, path\|url)` | картинка/видео в сайт → `assets/…` |
 | `site_domains(siteId, action, host?, withWww?, domainId?)` | свои домены: list / add / mirror (301 на основной домен, с путём и query) / check / remove (число — по тарифу) |
 | `site_leads(siteId, page?, size?)` | заявки из форм (поля, UTM, статус доставки) |
-| `site_lead_settings(siteId, settings?)` | куда доставлять заявки: бот уведомлений, почта, вебхук, вебхук-сценарий, amoCRM, «Интеграция» (`coreDelivery {connectionId, kind, params}` из `coreConnections`) |
+| `site_lead_settings(siteId, settings?)` | куда доставлять заявки: бот уведомлений, почта, вебхук, вебхук-сценарий, amoCRM, «Интеграция» (`coreDelivery {connectionId, kind, params}` из `coreConnections`); `recipientIds` — кому из `recipients` присылать заявки кроме владельца |
 | `broadcast_list(botId?, group?, page?, size?)` | рассылки + счётчики разделов (черновики/запланированные/отправленные/повторы) |
 | `broadcast_get(broadcastId)` | рассылка целиком: статус, счётчики, сообщения, причины ошибок |
 | `broadcast_preview(botIds, tagsAll?, tagsNone?, audienceFilter?, segmentId?)` | оценка охвата: сколько подписчиков получат рассылку; `blockedExcluded` - сколько заблокировали бота и в охват не входят |

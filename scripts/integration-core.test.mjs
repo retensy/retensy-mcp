@@ -94,6 +94,7 @@ const connUnknown = await call("connect_integration", { provider: "nope_unknown"
 const leadGet = await call("site_lead_settings", { siteId: "s1" });
 const cd = { connectionId: "c1", kind: "demo_send", params: { phone: "{{var.phone}}" } };
 const leadPut = await call("site_lead_settings", { siteId: "s1", settings: { notifyBot: true, coreDelivery: cd } });
+await call("site_lead_settings", { siteId: "s1", settings: { notifyBot: true, recipientIds: ["u2"] } });
 const tools = (await rpc("tools/list", {}))?.result?.tools ?? [];
 
 child.kill();
@@ -119,6 +120,8 @@ const checks = [
   ["connect: креды ушли в POST", req("POST", "/api/bots/integrations")?.body?.creds?.longToken === SECRET],
   ["lead-settings GET: coreConnections видны", textOf(leadGet).includes("coreConnections") && textOf(leadGet).includes('"provider": "demo"')],
   ["lead-settings PUT: coreDelivery в теле как есть", JSON.stringify(req("PUT", "/api/bots/pages/s1/lead-settings")?.body?.coreDelivery) === JSON.stringify(cd)],
+  ["lead-settings PUT: recipientIds в теле", seen.some((s) => s.method === "PUT" && s.url === "/api/bots/pages/s1/lead-settings" && JSON.stringify(s.body?.recipientIds) === '["u2"]')],
+  ["схема site_lead_settings: recipientIds", toolDesc("site_lead_settings").includes("recipientIds")],
   ["вывод инструментов без секретов", outputs.every((t) => !t.includes(SECRET) && !t.includes("credsEnc") && !/"creds"/.test(t))],
   ["описания: новые инструменты в tools/list", ["integration_catalog", "integration_status", "integration_test", "channel_post"].every((n) => tools.some((t) => t.name === n))],
   ["описание integration_test: живая проверка от имени владельца", toolDesc("integration_test").includes("ЖИВУЮ") && toolDesc("integration_test").includes("от имени владельца")],
