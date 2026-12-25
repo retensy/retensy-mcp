@@ -1503,7 +1503,7 @@ const WIDGET_LOOK = {
   bottomBarSelectors: { type: "array", items: { type: "string" }, description: "CSS-селекторы нижних панелей сайта, до 10" },
   autoDetectBars: { type: "boolean", description: "Самим находить нижние панели (по умолчанию да)" },
   cardSize: { type: "string", enum: ["compact", "normal"], description: "Размер карточек товаров в чате (по умолчанию compact)" },
-  mobileLayout: { type: "string", enum: ["full", "card"], description: "Окно на телефоне (до 480 px): full — во всю ширину (по умолчанию), card — карточка с отступами 12 px, скруглёнными углами и высотой до 70% экрана" },
+  mobileLayout: { type: "string", enum: ["full", "card", "fullscreen"], description: "Окно на телефоне (до 480 px): full — лист снизу во всю ширину, обычно около половины экрана (по умолчанию), card — карточка с отступами 12 px, скруглёнными углами и высотой до 70% экрана, fullscreen — на весь экран: кнопка скрыта, страница под окном не прокручивается, «назад» и Escape закрывают окно" },
   hiddenUrlMasks: { type: "array", items: { type: "string" }, description: "Не показывать на страницах (ни кнопки, ни окна): пути, «*» только в конце — /cart, /catalog/*; до 10" },
 };
 const WIDGET_SETTINGS_KEYS = new Set([...Object.keys(WIDGET_LOOK), "position", "accentColor", "textColor", "title", "subtitle", "greeting",
