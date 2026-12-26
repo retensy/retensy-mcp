@@ -17,6 +17,16 @@ const server = [
 ];
 for (const t of server) check(`${t.name}: описание проходит валидацию каталога`, validCatalogTool(t));
 
+// Апгрейд тарифа: описание с тремя режимами длиннее 2 КБ, оно не должно выпадать из tools/list.
+const upgrade = [
+  { name: "billing_upgrade_quote", description: "options: CONVERT, DIFF, FULL. ".padEnd(1100, "я"), inputSchema: obj({ planId: { type: "string" } }, ["planId"]) },
+  { name: "billing_upgrade_start", description: "ЭТО ПЛАТЁЖ. Только после согласия человека.", inputSchema: obj({ planId: { type: "string" }, method: { type: "string" }, mode: { type: "string" }, confirmedDays: { type: "string" } }, ["planId", "method"]) },
+];
+const up = mergeTools([], upgrade);
+check("billing_upgrade_quote с длинным описанием не отброшен", up.some((t) => t.name === "billing_upgrade_quote"));
+check("billing_upgrade_start: mode и confirmedDays в схеме, mode не обязателен",
+  ["mode", "confirmedDays"].every((k) => up[1]?.inputSchema.properties[k]) && !up[1].inputSchema.required.includes("mode"));
+
 const local = [{ name: "promo_create", description: "промокод магазина", inputSchema: obj() }];
 const merged = mergeTools(local, server);
 check("новые инструменты появляются в tools/list", server.every((t) => merged.some((m) => m.name === t.name)));

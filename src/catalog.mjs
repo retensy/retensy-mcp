@@ -16,7 +16,7 @@ export const CATALOG_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6000;
 /** Служебные инструменты MCP: каталог их никогда не перекрывает. */
 const RESERVED = new Set(["setup", "set_token", "account_add", "account_list", "account_remove"]);
-export const MAX_DESCRIPTION_BYTES = 2 * 1024;
+export const MAX_DESCRIPTION_BYTES = 4 * 1024; // кириллица - 2 байта на букву: при 2 КБ выпадал billing_upgrade_quote
 export const MAX_SCHEMA_BYTES = 8 * 1024;
 export const MAX_CATALOG_TOOLS = 2000;
 const NAME_RX = /^[a-z][a-z0-9_]{2,63}$/;

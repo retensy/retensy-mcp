@@ -31,8 +31,8 @@ check("setup не перекрывается каталогом", merged.find((t
 check("новый инструмент добавлен в конец", merged.at(-1).name === "fresh_tool");
 check("невалидные записи отброшены", !merged.some((t) => t.name === "Bad Name" || t.name === "no_schema"));
 const big = (n) => "x".repeat(n);
-check("описание > 2 КБ отброшено", !validCatalogTool({ name: "abc", description: big(2049), inputSchema: { type: "object" } }));
-check("описание 2 КБ принято", validCatalogTool({ name: "abc", description: big(2048), inputSchema: { type: "object" } }));
+check("описание > 4 КБ отброшено", !validCatalogTool({ name: "abc", description: big(4097), inputSchema: { type: "object" } }));
+check("описание 4 КБ принято", validCatalogTool({ name: "abc", description: big(4096), inputSchema: { type: "object" } }));
 check("схема > 8 КБ отброшена", !validCatalogTool({ name: "abc", description: "d", inputSchema: { type: "object", properties: { a: { description: big(8200) } } } }));
 const letters = "abcdefghijklmnopqrstuvwxyz";
 const many = Array.from({ length: MAX_CATALOG_TOOLS + 20 }, (_, i) => ({ name: `tool_${letters[Math.floor(i / 26) % 26]}${letters[i % 26]}${letters[Math.floor(i / 676)]}`, description: "d", inputSchema: { type: "object" } }));
