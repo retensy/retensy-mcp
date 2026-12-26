@@ -111,8 +111,8 @@ try {
   check("group_delete: DELETE", last().m === "DELETE" && last().u.endsWith("/buyer-groups/opt"));
   await call("shop_buyer_group_assign", { chatId: 123, confirm: true });
   check("group_assign: пустой groupCode снимает", last().body.chatId === 123 && last().body.groupCode === "");
-  await call("shop_delivery_settings_update", { cutoffTime: "16:00", zones: [{ id: "msk", name: "Москва", type: "courier", price: 300 }], confirm: true });
-  check("delivery_update: PUT", last().m === "PUT" && last().u.endsWith("/delivery-config") && last().body.zones.length === 1 && last().body.confirm === undefined);
+  await call("shop_delivery_settings_update", { cutoffTime: "16:00", zones: [{ id: "msk", name: "Москва", type: "courier", price: 300, polygon: [[[37.6, 55.7], [37.7, 55.7], [37.7, 55.8]]] }], confirm: true });
+  check("delivery_update: PUT", last().m === "PUT" && last().u.endsWith("/delivery-config") && last().body.zones.length === 1 && last().body.zones[0].polygon[0].length === 3 && last().body.confirm === undefined);
   r = await call("shop_carriers_set", { carriers: [{ provider: "cdek", connectionId: "c1", roundTo: 10 }] });
   check("carriers_set: без confirm - ошибка", r.result.isError);
   await call("shop_carriers_set", { carriers: [{ provider: "cdek", connectionId: "c1", roundTo: 10, testMode: true }], confirm: true });

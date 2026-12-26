@@ -22,7 +22,9 @@ const company = { type: "object", description: "Покупатель-юрлиц�
   name: { type: "string" }, inn: { type: "string" }, kpp: { type: "string" }, address: { type: "string" } } };
 const ZONE = { type: "object", properties: { id: { type: "string", description: "^[a-z0-9_-]{1,32}$, пусто — сгенерируется" }, name: { type: "string" },
   type: { type: "string", enum: ["courier", "pickup"] }, price: { type: "number" }, freeFrom: { type: "number", description: "бесплатно от суммы товаров" },
-  pricePerKg: { type: "number", description: "только courier" }, leadDays: { type: "integer", minimum: 0, maximum: 30, description: "рабочих дней на обработку" } } };
+  pricePerKg: { type: "number", description: "только courier" }, leadDays: { type: "integer", minimum: 0, maximum: 30, description: "рабочих дней на обработку" },
+  polygon: { type: "array", description: "только courier: граница зоны на карте, список контуров [[[долгота, широта], ...], ...] (дырки и отдельные части - отдельные контуры; до 10 контуров и 1000 точек на зону, 5000 на магазин, без самопересечений). Не передавать - оставить прежнюю, [] - убрать",
+    items: { type: "array", items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 } } } } };
 const PRICE_TYPE = { type: "object", properties: { code: { type: "string" }, name: { type: "string" }, visibleToAll: { type: "boolean" } } };
 
 const tool = (name, description, properties = {}, required = []) => ({ name, description, inputSchema: { type: "object", properties, ...(required.length ? { required } : {}) } });
@@ -72,8 +74,8 @@ export const SHOP_B2B_TOOLS = [
     { code: { type: "string" }, confirm: CONFIRM }, ["code", "confirm"]),
   tool("shop_buyer_group_assign", "Назначить покупателя бота (chatId) в группу (POST /buyer-groups/assign); пустой groupCode - снять. Действует только в канале bot. Только по явной просьбе, с confirm:true.",
     { chatId: { type: "integer" }, groupCode: { type: "string", description: "Пусто - снять назначение" }, confirm: CONFIRM }, ["chatId", "confirm"]),
-  tool("shop_delivery_settings_get", "Настройки доставки: расписание, праздники, зоны (GET /delivery-config).", {}),
-  tool("shop_delivery_settings_update", "Изменить доставку (PUT /delivery-config), патч; zones - ПОЛНЫЙ список (отсутствующая зона удаляется, до 50). cutoffTime HH:mm, timezone IANA, workDays 1..7 (пн=1), holidays yyyy-MM-dd, weekendRule nextWorkday|onRequest. Стоимость зоны: price + pricePerKg * вес, бесплатно от freeFrom. Только по явной просьбе, с confirm:true.",
+  tool("shop_delivery_settings_get", "Настройки доставки: расписание, праздники, зоны с границами на карте (polygon) (GET /delivery-config).", {}),
+  tool("shop_delivery_settings_update", "Изменить доставку (PUT /delivery-config), патч; zones - ПОЛНЫЙ список (отсутствующая зона удаляется, до 50). cutoffTime HH:mm, timezone IANA, workDays 1..7 (пн=1), holidays yyyy-MM-dd, weekendRule nextWorkday|onRequest. Стоимость зоны: price + pricePerKg * вес, бесплатно от freeFrom. polygon (граница на карте) включает определение зоны по адресу покупателя; при наложении действует зона выше в списке. Только по явной просьбе, с confirm:true.",
     { cutoffTime: { type: "string" }, timezone: { type: "string" }, workDays: { type: "array", items: { type: "integer", minimum: 1, maximum: 7 } }, holidays: { type: "array", items: { type: "string" } },
       weekendRule: { type: "string", enum: ["nextWorkday", "onRequest"] }, zones: { type: "array", items: ZONE, maxItems: 50 }, confirm: CONFIRM }, ["confirm"]),
   tool("shop_carriers_get", "Службы доставки магазина (GET /carriers): carriers по порядку в корзине (provider cdek|yandex_delivery|boxberry|russian_post|fivepost, connectionId, enabled, testMode, markupPct, markupFixed, roundTo, freeFrom, autoCreate off|paid|confirmed, fromCity, fromIndex, fromAddress, fromPoint), parcelDefaults (вес и габариты по умолчанию), connectable - подключения служб из интеграций. Ключей нет.", {}),
